@@ -872,6 +872,9 @@ $isAdmin = $currentUser
 $isEmployee = $currentUser
     && $currentUser->role === 'employee';
 
+$isRefineryEmployee = $currentUser
+    && $currentUser->isRefineryEmployee();
+
 @endphp
 
 
@@ -900,7 +903,7 @@ $isEmployee = $currentUser
         <div class="sidebar-brand-text">
 
             <div class="sidebar-brand-title">
-                Inventory
+                {{ $isRefineryEmployee ? 'Refinery Inventory' : 'Inventory' }}
             </div>
 
             <div class="sidebar-brand-subtitle">
@@ -955,10 +958,10 @@ $isEmployee = $currentUser
         @elseif(Route::has('dashboard'))
 
             <a
-                href="{{ route('dashboard') }}"
+                href="{{ route($isRefineryEmployee ? 'refinery.dashboard' : 'dashboard') }}"
                 class="sidebar-link
                     {{
-                        request()->routeIs('dashboard')
+                        request()->routeIs('dashboard', 'refinery.dashboard')
                             ? 'active'
                             : ''
                     }}"
@@ -967,7 +970,7 @@ $isEmployee = $currentUser
                 <i class="bi bi-speedometer2"></i>
 
                 <span>
-                    Dashboard
+                    {{ $isRefineryEmployee ? 'Refinery Inventory System' : 'Dashboard' }}
                 </span>
 
             </a>
@@ -1064,7 +1067,7 @@ $isEmployee = $currentUser
              ALL ROLES CAN VIEW / SEARCH
         ================================================== --}}
 
-        @if(Route::has('admin.branches.index'))
+        @if(Route::has('admin.branches.index') && !$isRefineryEmployee)
 
             <a
                 href="{{ route('admin.branches.index') }}"

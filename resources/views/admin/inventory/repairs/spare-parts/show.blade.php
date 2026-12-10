@@ -1435,91 +1435,26 @@
             </div>
 
 
-            {{-- Documents --}}
+            {{-- Supplier documents are managed with supplier records. --}}
             <div class="card">
 
                 <div class="card-header">
 
                     <h3>
                         <i class="bi bi-file-earmark-text"></i>
-                        Documents
+                        Supplier Documents
                     </h3>
-
-                    <small>
-                        {{ $sparePart->documents->count() }}
-                        document(s)
-                    </small>
 
                 </div>
 
                 <div class="card-body">
 
-                    @if($sparePart->documents->count())
-
-                        @foreach($sparePart->documents as $document)
-
-                            <div class="document-row">
-
-                                <div class="document-info">
-
-                                    <div class="document-icon">
-                                        <i class="bi bi-file-earmark"></i>
-                                    </div>
-
-                                    <div style="min-width:0;">
-
-                                        <div
-                                            class="document-name"
-                                            title="{{ $document->original_filename }}"
-                                        >
-                                            {{ $document->document_name }}
-                                        </div>
-
-                                        <div class="document-meta">
-
-                                            {{ strtoupper($document->document_type) }}
-
-                                            @if($document->file_size)
-                                                ·
-                                                {{ number_format($document->file_size / 1024, 1) }}
-                                                KB
-                                            @endif
-
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-
-                                @if($document->file_path)
-
-                                    <a
-                                        href="{{ asset('storage/' . $document->file_path) }}"
-                                        target="_blank"
-                                        class="document-link"
-                                    >
-                                        <i class="bi bi-box-arrow-up-right"></i>
-                                        Open
-                                    </a>
-
-                                @endif
-
-                            </div>
-
-                        @endforeach
-
-                    @else
-
-                        <div class="empty-small">
-
-                            <i class="bi bi-file-earmark"></i>
-
-                            No documents uploaded yet.
-
-                        </div>
-
-                    @endif
+                    <p class="mb-0">
+                        Supplier documents are attached to supplier records.
+                        <a href="{{ route('admin.inventory.repairs.suppliers.index') }}">
+                            View suppliers
+                        </a>
+                    </p>
 
                 </div>
 

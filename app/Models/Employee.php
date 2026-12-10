@@ -12,6 +12,8 @@ class Employee extends Model
 {
     use HasFactory;
 
+    public const REFINERY_SOURCE_LOCATION_ID = 1000;
+
     /**
      * The attributes that are mass assignable.
      */
@@ -20,12 +22,22 @@ class Employee extends Model
         'name',
         'designation',
         'branch_id',
+        'source_location_id',
         'department_id',
         'function_unit_id',
         'email',
         'phone',
         'is_active',
     ];
+
+    protected $casts = [
+        'source_location_id' => 'integer',
+    ];
+
+    public function isRefinery(): bool
+    {
+        return $this->source_location_id === self::REFINERY_SOURCE_LOCATION_ID;
+    }
 
     /*
     |--------------------------------------------------------------------------

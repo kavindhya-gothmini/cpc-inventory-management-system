@@ -1,8 +1,12 @@
 
 @extends('layouts.admin')
 
-@section('title', 'Dashboard | CPC IT Inventory Management System')
-@section('page-heading', 'Dashboard')
+@section('title', ($isRefineryEmployee ?? false)
+    ? 'Refinery Inventory System | CPC Inventory Management System'
+    : 'Dashboard | CPC IT Inventory Management System')
+@section('page-heading', ($isRefineryEmployee ?? false)
+    ? 'Refinery Inventory System'
+    : 'Dashboard')
 
 @section('content')
 
@@ -524,19 +528,64 @@
     outline: 3px solid rgba(13, 110, 253, .18);
     outline-offset: 2px;
 }
+
+.refinery-dashboard .cpc-dashboard-eyebrow,
+.refinery-dashboard .cpc-kpi-icon,
+.refinery-dashboard .cpc-kpi-line span,
+.refinery-dashboard .cpc-panel-icon,
+.refinery-dashboard .cpc-module-icon,
+.refinery-dashboard .cpc-progress span,
+.refinery-dashboard .cpc-information i {
+    color: #16756d;
+}
+
+.refinery-dashboard .cpc-kpi-icon,
+.refinery-dashboard .cpc-panel-icon,
+.refinery-dashboard .cpc-module-icon {
+    background: #e8f4f1;
+}
+
+.refinery-dashboard .cpc-dashboard-date {
+    background: #e8f4f1;
+    border-color: #d7e9e4;
+}
+
+.refinery-dashboard .cpc-dashboard-hero {
+    background: linear-gradient(110deg, #639d91 0%, #22776e 48%, #195a56 100%);
+    box-shadow: 0 8px 25px rgba(22, 117, 109, .14);
+}
+
+.refinery-dashboard .cpc-module:hover {
+    background: #f5faf8;
+    border-color: #cce4dd;
+}
+
+.refinery-dashboard .cpc-module:hover .cpc-module-title,
+.refinery-dashboard .cpc-quick-action:hover {
+    color: #16756d;
+}
+
+.refinery-dashboard .cpc-information {
+    border-color: #d3e9e3;
+    background: #f5faf8;
+}
 </style>
 
-<div class="cpc-dashboard">
+<div class="cpc-dashboard {{ ($isRefineryEmployee ?? false) ? 'refinery-dashboard' : '' }}">
 
     {{-- PAGE HEADER --}}
     <div class="cpc-dashboard-header">
         <div class="cpc-dashboard-heading">
             <div class="cpc-dashboard-eyebrow">
                 <i class="bi bi-grid-1x2-fill"></i>
-                {{ strtoupper($branchName ?? 'IT FUNCTION') }}
+                {{ ($isRefineryEmployee ?? false)
+                    ? 'REFINERY INVENTORY SYSTEM'
+                    : strtoupper($branchName ?? 'IT FUNCTION') }}
             </div>
 
-            <h1 class="cpc-dashboard-title">Dashboard</h1>
+            <h1 class="cpc-dashboard-title">
+                {{ ($isRefineryEmployee ?? false) ? 'Refinery Inventory System' : 'Dashboard' }}
+            </h1>
 
             <p class="cpc-dashboard-subtitle">
                 Centralized overview of IT assets, assignments,
@@ -553,7 +602,9 @@
     {{-- HERO --}}
     <section class="cpc-dashboard-hero">
         <div class="cpc-hero-content">
-            <h2 class="cpc-hero-title">Inventory Management System</h2>
+            <h2 class="cpc-hero-title">
+                {{ ($isRefineryEmployee ?? false) ? 'Refinery Inventory System' : 'Inventory Management System' }}
+            </h2>
 
             <p class="cpc-hero-text">
                 Manage CPC IT equipment through a centralized inventory

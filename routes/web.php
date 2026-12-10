@@ -139,6 +139,11 @@ Route::get(
     [DashboardController::class, 'index']
 )->middleware('auth')->name('dashboard');
 
+Route::get(
+    '/refinery-dashboard',
+    [DashboardController::class, 'index']
+)->middleware('auth')->name('refinery.dashboard');
+
 
 /*
 |--------------------------------------------------------------------------

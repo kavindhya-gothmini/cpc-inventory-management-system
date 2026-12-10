@@ -434,6 +434,41 @@ textarea.form-control-cpc {
 
                     <div class="form-grid">
 
+                        <div class="form-group">
+
+                            <label for="branch_id" class="form-label">
+                                Branch
+                                <span class="required">*</span>
+                            </label>
+
+                            <select
+                                id="branch_id"
+                                name="branch_id"
+                                class="form-control-cpc @error('branch_id') is-invalid @enderror"
+                                required
+                            >
+                                <option value="">Select branch</option>
+                                @foreach($branches as $branch)
+                                    <option
+                                        value="{{ $branch->id }}"
+                                        @selected((string) old(
+                                            'branch_id',
+                                            $sparePart->branch_id
+                                        ) === (string) $branch->id)
+                                    >
+                                        {{ $branch->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            @error('branch_id')
+                                <div class="invalid-feedback">
+                                    {{ $message }}
+                                </div>
+                            @enderror
+
+                        </div>
+
                         {{-- Part Code --}}
                         <div class="form-group">
 

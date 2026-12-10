@@ -449,6 +449,41 @@ textarea.form-control-cpc {
 
                     <div class="form-grid">
 
+                        <div class="form-group">
+
+                            <label for="branch_id" class="form-label">
+                                Branch
+                                <span class="required">*</span>
+                            </label>
+
+                            <select
+                                id="branch_id"
+                                name="branch_id"
+                                class="form-control-cpc @error('branch_id') is-invalid @enderror"
+                                required
+                            >
+                                <option value="">Select branch</option>
+                                @foreach($branches as $branch)
+                                    <option
+                                        value="{{ $branch->id }}"
+                                        @selected((string) old(
+                                            'branch_id',
+                                            $branches->count() === 1 ? $branches->first()->id : ''
+                                        ) === (string) $branch->id)
+                                    >
+                                        {{ $branch->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+
+                            @error('branch_id')
+                                <div class="invalid-feedback">
+                                    {{ $message }}
+                                </div>
+                            @enderror
+
+                        </div>
+
                         {{-- =================================
                              PART CODE
                         ================================== --}}
@@ -473,7 +508,7 @@ textarea.form-control-cpc {
                             >
 
                             <div class="field-help">
-                                Unique code used to identify the spare part.
+                                Must be unique within the selected branch.
                             </div>
 
                             @error('part_code')

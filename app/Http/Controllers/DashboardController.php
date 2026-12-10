@@ -10,19 +10,35 @@ use App\Models\ItemType;
 use App\Models\Repair;
 use App\Models\RddTransaction;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();
+        $isRefineryEmployee = $user->isRefineryEmployee();
+
+        if ($isRefineryEmployee && ! $request->routeIs('refinery.dashboard')) {
+            return redirect()->route('refinery.dashboard');
+        }
+
+        if (! $isRefineryEmployee && $request->routeIs('refinery.dashboard')) {
+            abort(403, 'The Refinery Inventory System is for refinery employees only.');
+        }
 
         $role = strtolower(trim((string) $user->role));
         $isSuperAdmin = $role === 'super_admin';
 
+        $employee = $user->employee;
+
+        if (! $employee && $user->epf_number) {
+            $employee = Employee::where('epf_no', $user->epf_number)->first();
+        }
+
         $branchId = $user->branch_id
-            ?? $user->employee?->branch_id;
+            ?? $employee?->branch_id;
 
         $branch = $branchId !== null
             ? Branch::find($branchId)
@@ -136,6 +152,7 @@ class DashboardController extends Controller
             : 0;
 
         return view('dashboard', compact(
+            'isRefineryEmployee',
             'role',
             'isSuperAdmin',
             'isHeadOffice',

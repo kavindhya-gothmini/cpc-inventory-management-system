@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\FunctionUnit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -23,6 +24,10 @@ class EmployeeController extends Controller
      */
     public function index(Request $request): View
     {
+        $validated = $request->validate([
+            'location' => ['nullable', Rule::in(['all', 'refinery'])],
+        ]);
+
         $user = $request->user();
         $branchId = $this->resolveUserBranchId($user);
 
@@ -36,6 +41,15 @@ class EmployeeController extends Controller
             }
         }
 
+        $locationFilter = $validated['location'] ?? 'all';
+
+        if ($locationFilter === 'refinery') {
+            $query->where(
+                'source_location_id',
+                Employee::REFINERY_SOURCE_LOCATION_ID
+            );
+        }
+
         $employees = $query
             ->with([
                 'branch',
@@ -44,9 +58,13 @@ class EmployeeController extends Controller
                 'itemAssignments.item',
             ])
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('admin.employees.index', compact('employees'));
+        return view('admin.employees.index', compact(
+            'employees',
+            'locationFilter'
+        ));
     }
 
     /**
@@ -182,6 +200,10 @@ class EmployeeController extends Controller
             'phone.regex' =>
                 'Contact number must be a valid Sri Lankan mobile number with +94 followed by exactly 9 digits.',
         ]);
+
+        $validated['source_location_id'] = $this->resolveSourceLocationId(
+            $validated['epf_no']
+        );
 
         Employee::create($validated);
 
@@ -354,6 +376,17 @@ class EmployeeController extends Controller
                 'Contact number must be a valid Sri Lankan mobile number with +94 followed by exactly 9 digits.',
         ]);
 
+        $sourceLocationId = $this->resolveSourceLocationId(
+            $validated['epf_no']
+        );
+
+        if (
+            $sourceLocationId !== null
+            || $validated['epf_no'] !== $employee->epf_no
+        ) {
+            $validated['source_location_id'] = $sourceLocationId;
+        }
+
         $employee->update($validated);
 
         return redirect()
@@ -471,6 +504,17 @@ class EmployeeController extends Controller
         ) {
             abort(404);
         }
+    }
+
+    private function resolveSourceLocationId(string $epfNumber): ?int
+    {
+        $sourceLocationId = DB::table('cpc_master_employees')
+            ->whereIn('source_epf_no', [$epfNumber, 'EPF' . $epfNumber])
+            ->value('source_location_id');
+
+        return $sourceLocationId === null
+            ? null
+            : (int) $sourceLocationId;
     }
 
     /**
