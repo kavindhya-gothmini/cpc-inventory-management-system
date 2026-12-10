@@ -932,7 +932,30 @@ $isRefineryEmployee = $currentUser
              ALL ROLES
         ================================================== --}}
 
-        @if(Route::has('dashboard'))
+        @if(
+            $isEmployee
+            && Route::has('employee.dashboard')
+        )
+
+            <a
+                href="{{ route('employee.dashboard') }}"
+                class="sidebar-link
+                    {{
+                        request()->routeIs('employee.dashboard')
+                            ? 'active'
+                            : ''
+                    }}"
+            >
+
+                <i class="bi bi-speedometer2"></i>
+
+                <span>
+                    Dashboard
+                </span>
+
+            </a>
+
+        @elseif(Route::has('dashboard'))
 
             <a
                 href="{{ route($isRefineryEmployee ? 'refinery.dashboard' : 'dashboard') }}"
@@ -954,42 +977,32 @@ $isRefineryEmployee = $currentUser
 
         @endif
 
-
-        {{-- =================================================
-             ORGANIZATION
-        ================================================== --}}
-
-        <div class="sidebar-section-title">
-            Organization
-        </div>
-
-
-        {{-- =================================================
-             EMPLOYEES
-             ALL ROLES
-        ================================================== --}}
-
-        @if(Route::has('admin.employees.index'))
+        @if(
+            $isEmployee
+            && Route::has('fault-reports.index')
+        )
+            <div class="sidebar-section-title">
+                User Dashboard
+            </div>
 
             <a
-                href="{{ route('admin.employees.index') }}"
+                href="{{ route('fault-reports.index') }}"
                 class="sidebar-link
                     {{
-                        request()->routeIs('admin.employees.*')
+                        request()->routeIs('fault-reports.*')
                             ? 'active'
                             : ''
                     }}"
             >
-
-                <i class="bi bi-people"></i>
-
-                <span>
-                    Employees
-                </span>
-
+                <i class="bi bi-tools"></i>
+                <span>My Fault Reports</span>
             </a>
-
         @endif
+
+        @if(!$isEmployee)
+        <div class="sidebar-section-title">
+            User Management
+        </div>
 
 
         {{-- =================================================
@@ -1009,6 +1022,7 @@ $isRefineryEmployee = $currentUser
                     class="sidebar-link
                         {{
                             request()->routeIs('admin.users.*')
+                                || request()->routeIs('admin.employees.*')
                                 ? 'active'
                                 : ''
                         }}"
@@ -1041,6 +1055,11 @@ $isRefineryEmployee = $currentUser
             @endif
 
         @endif
+
+
+        <div class="sidebar-section-title">
+            Organization
+        </div>
 
 
         {{-- =================================================
@@ -1595,6 +1614,20 @@ $isRefineryEmployee = $currentUser
             System
         </div>
 
+        @if(
+            auth()->check()
+            && in_array(auth()->user()->role, ['admin', 'super_admin'], true)
+            && Route::has('admin.fault-reports.index')
+        )
+            <a
+                href="{{ route('admin.fault-reports.index') }}"
+                class="sidebar-link
+                    {{ request()->routeIs('admin.fault-reports.*') ? 'active' : '' }}"
+            >
+                <i class="bi bi-tools"></i>
+                <span>Fault Reports</span>
+            </a>
+        @endif
 
         {{-- =================================================
              REPORTS
@@ -1677,7 +1710,7 @@ $isRefineryEmployee = $currentUser
             @endif
 
         @endif
-
+        @endif
 
     </nav>
 

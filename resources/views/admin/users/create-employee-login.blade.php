@@ -194,7 +194,7 @@
                     <div class="alert alert-warning mb-0">
                         No local MySQL employee record exists for EPF
                         <strong>{{ request('epf_no') }}</strong>.
-                        CPC master data is not automatically copied into operational employee records. An authorized administrator must first register the employee locally and verify the correct branch and department.
+                        Ensure the CPC source location is mapped to a local branch and that the employee's local branch and department are verified before creating a login.
                     </div>
                 @endif
             </div>
@@ -255,7 +255,7 @@
                 <div class="card-body p-4">
                     <h5 class="fw-semibold mb-2">4. Create Employee Login</h5>
                     <p class="text-muted">
-                        Verify the employee identity and local branch/department assignment before proceeding.
+                        Verify the employee identity and local branch assignment before proceeding.
                     </p>
 
                     <form method="POST"

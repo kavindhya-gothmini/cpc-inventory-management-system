@@ -89,6 +89,7 @@ class EmployeeLoginMasterCacheTest extends TestCase
         Schema::create('cpc_master_locations', function (Blueprint $table) {
             $table->unsignedInteger('source_location_id')->primary();
             $table->string('location_name')->nullable();
+            $table->unsignedBigInteger('local_branch_id')->nullable();
         });
 
         DB::table('cpc_master_employees')->insert([

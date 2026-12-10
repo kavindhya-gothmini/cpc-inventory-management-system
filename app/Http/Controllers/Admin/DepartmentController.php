@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Department;
+use App\Services\CpcMasterDataSyncService;
 use Illuminate\Http\Request;
 
 class DepartmentController extends Controller
@@ -31,6 +32,8 @@ class DepartmentController extends Controller
     public function create()
     {
         $this->ensureSuperAdmin();
+
+        app(CpcMasterDataSyncService::class)->syncBranches();
 
         $branches = Branch::where('is_active', true)
             ->orderBy('name')
@@ -112,6 +115,8 @@ class DepartmentController extends Controller
     public function edit(Department $department)
     {
         $this->ensureSuperAdmin();
+
+        app(CpcMasterDataSyncService::class)->syncBranches();
 
         $branches = Branch::where('is_active', true)
             ->orderBy('name')
@@ -202,4 +207,5 @@ class DepartmentController extends Controller
             abort(403, 'Only Super Admin can manage departments.');
         }
     }
+
 }

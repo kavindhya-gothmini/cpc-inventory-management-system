@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
+use App\Models\Department;
+use App\Models\FunctionUnit;
 use App\Models\User;
+use App\Services\CpcMasterDataSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,9 +64,19 @@ class UserController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $employees = Employee::with([
+            'branch',
+            'department',
+            'functionUnit',
+            'user',
+        ])
+            ->latest()
+            ->paginate(15, ['*'], 'employees_page')
+            ->withQueryString();
+
         return view(
             'admin.users.index',
-            compact('users', 'locationFilter')
+            compact('users', 'locationFilter', 'employees')
         );
     }
 
@@ -76,14 +89,54 @@ class UserController extends Controller
 
     public function create(): View
     {
-        $employees = Employee::with([
-            'branch',
-            'department',
-            'functionUnit',
-        ])
-            ->whereDoesntHave('user')
-            ->orderBy('name')
-            ->get();
+        app(CpcMasterDataSyncService::class)->syncBranches();
+
+        $existingEpfs = User::query()
+            ->whereNotNull('epf_number')
+            ->pluck('epf_number')
+            ->map(fn ($epf) => $this->normalizeCpcEpf((string) $epf))
+            ->filter()
+            ->all();
+
+        $employees = DB::table('cpc_master_employees as e')
+            ->leftJoin(
+                'cpc_master_locations as l',
+                'l.source_location_id',
+                '=',
+                'e.source_location_id'
+            )
+            ->leftJoin(
+                'cpc_master_designations as d',
+                'd.source_designation_id',
+                '=',
+                'e.source_designation_id'
+            )
+            ->leftJoin(
+                'cpc_master_sub_functions as sf',
+                'sf.source_sub_function_id',
+                '=',
+                'e.source_sub_function_id'
+            )
+            ->where('e.source_function_id', 105)
+            ->orderBy('e.full_name')
+            ->get([
+                'e.source_epf_no',
+                'e.full_name',
+                'e.name_with_initials',
+                'e.source_location_id',
+                'd.designation_name',
+                'sf.sub_function_name',
+                'l.location_name',
+            ])
+            ->filter(function ($employee) use ($existingEpfs) {
+                $epf = $this->normalizeCpcEpf(
+                    (string) $employee->source_epf_no
+                );
+
+                return $epf !== null
+                    && ! in_array($epf, $existingEpfs, true);
+            })
+            ->values();
 
         return view(
             'admin.users.create',
@@ -110,8 +163,8 @@ class UserController extends Controller
 
             'employee_id' => [
                 'required',
-                'integer',
-                'exists:employees,id',
+                'string',
+                'regex:/^(?:EPF)?[0-9]{5}$/',
             ],
 
 
@@ -234,9 +287,68 @@ class UserController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $employee = Employee::findOrFail(
-            $validated['employee_id']
-        );
+        $selectedEpf = strtoupper(trim($validated['employee_id']));
+        $normalizedEpf = $this->normalizeCpcEpf($selectedEpf);
+
+        $cpcEmployee = DB::table('cpc_master_employees as c')
+            ->leftJoin(
+                'cpc_master_designations as d',
+                'd.source_designation_id',
+                '=',
+                'c.source_designation_id'
+            )
+            ->leftJoin(
+                'cpc_master_locations as l',
+                'l.source_location_id',
+                '=',
+                'c.source_location_id'
+            )
+            ->where('c.source_function_id', 105)
+            ->whereIn('c.source_epf_no', [
+                $selectedEpf,
+                $normalizedEpf,
+                'EPF' . $normalizedEpf,
+            ])
+            ->select([
+                'c.source_epf_no',
+                'c.name_with_initials',
+                'c.full_name',
+                'd.designation_name',
+                'l.local_branch_id',
+            ])
+            ->first();
+
+        if (! $cpcEmployee) {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'employee_id' =>
+                        'This employee is not available under CPC function ID 105.',
+                ]);
+        }
+
+        $employee = Employee::whereIn('epf_no', [
+            $selectedEpf,
+            $normalizedEpf,
+            'EPF' . $normalizedEpf,
+        ])
+            ->first();
+
+        if (! $employee) {
+            $employee = Employee::create([
+                'epf_no' => $normalizedEpf,
+                'name' => trim(
+                    (string) (
+                        $cpcEmployee->name_with_initials
+                        ?: $cpcEmployee->full_name
+                    )
+                ),
+                'designation' => $cpcEmployee->designation_name,
+                'branch_id' => $cpcEmployee->local_branch_id,
+                'department_id' => null,
+                'function_unit_id' => null,
+            ]);
+        }
 
 
         /*
@@ -927,6 +1039,39 @@ class UserController extends Controller
             );
     }
 
+    private function normalizeCpcEpf(string $epf): ?string
+    {
+        $epf = strtoupper(trim($epf));
+
+        if (preg_match('/^EPF([0-9]{5})$/', $epf, $matches)) {
+            return $matches[1];
+        }
+
+        return preg_match('/^[0-9]{5}$/', $epf)
+            ? $epf
+            : null;
+    }
+
+    private function employeeBelongsToCpcFunction(
+        Employee $employee,
+        int $functionId
+    ): bool {
+        $epf = trim((string) $employee->epf_no);
+        $normalizedEpf = $this->normalizeCpcEpf($epf);
+
+        if (! $normalizedEpf) {
+            return false;
+        }
+
+        return DB::table('cpc_master_employees')
+            ->where('source_function_id', $functionId)
+            ->whereIn('source_epf_no', [
+                $epf,
+                $normalizedEpf,
+                'EPF' . $normalizedEpf,
+            ])
+            ->exists();
+    }
 
     /*
     |--------------------------------------------------------------------------
