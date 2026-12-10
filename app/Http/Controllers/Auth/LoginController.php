@@ -93,10 +93,6 @@ class LoginController extends Controller
             return 'refinery.dashboard';
         }
 
-        if ($user->isCpcItFunctionEmployee()) {
-            return 'main.dashboard';
-        }
-
         if (strtolower(trim((string) $user->role)) === 'employee') {
             return 'employee.dashboard';
         }

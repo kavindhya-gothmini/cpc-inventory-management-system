@@ -95,13 +95,6 @@ class RoleMiddleware
             return $next($request);
         }
 
-        if (
-            in_array('admin', $allowedRoles, true)
-            && $user->isCpcItFunctionEmployee()
-        ) {
-            return $next($request);
-        }
-
         /*
         |--------------------------------------------------------------------------
         | Unauthorized

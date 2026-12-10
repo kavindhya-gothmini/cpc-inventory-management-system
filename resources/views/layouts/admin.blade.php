@@ -862,19 +862,15 @@
 */
 
 $currentUser = auth()->user();
-$isItFunctionEmployee = $currentUser
-    && $currentUser->isCpcItFunctionEmployee();
 
 $isSuperAdmin = $currentUser
-    && strtolower(trim((string) $currentUser->role)) === 'super_admin';
+    && $currentUser->role === 'super_admin';
 
 $isAdmin = $currentUser
-    && $currentUser->hasStandardAdminAccess()
-    && ! $isSuperAdmin;
+    && $currentUser->role === 'admin';
 
 $isEmployee = $currentUser
-    && strtolower(trim((string) $currentUser->role)) === 'employee'
-    && ! $isItFunctionEmployee;
+    && $currentUser->role === 'employee';
 
 $isRefineryEmployee = $currentUser
     && $currentUser->isRefineryEmployee();
@@ -1620,7 +1616,7 @@ $isRefineryEmployee = $currentUser
 
         @if(
             auth()->check()
-            && ($isAdmin || $isSuperAdmin)
+            && in_array(auth()->user()->role, ['admin', 'super_admin'], true)
             && Route::has('admin.fault-reports.index')
         )
             <a

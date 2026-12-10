@@ -487,7 +487,14 @@ class ItemAssignmentController extends Controller
     {
         $user = auth()->user();
 
-        if (! $user || ! $user->hasStandardAdminAccess()) {
+        if (
+            ! $user
+            || ! in_array(
+                strtolower((string) $user->role),
+                ['admin', 'super_admin'],
+                true
+            )
+        ) {
             abort(
                 403,
                 'Only Admin and Super Admin can assign or return inventory items.'

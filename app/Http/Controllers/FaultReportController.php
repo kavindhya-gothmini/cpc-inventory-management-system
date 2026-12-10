@@ -183,10 +183,7 @@ class FaultReportController extends Controller
                     '=',
                     'c.source_epf_no'
                 )
-                ->where(
-                    'c.source_function_id',
-                    Employee::CPC_IT_FUNCTION_ID
-                )
+                ->where('c.source_function_id', 105)
                 ->where('c.is_available', 1)
                 ->select([
                     'c.source_epf_no as epf_no',
@@ -260,10 +257,7 @@ class FaultReportController extends Controller
                     '=',
                     'c.source_location_id'
                 )
-                ->where(
-                    'c.source_function_id',
-                    Employee::CPC_IT_FUNCTION_ID
-                )
+                ->where('c.source_function_id', 105)
                 ->where('c.is_available', 1)
                 ->where(function ($query) use ($epf) {
                     $query->where('c.source_epf_no', $epf)
@@ -341,7 +335,7 @@ class FaultReportController extends Controller
             strtolower(trim((string) $user->role)),
             ['admin', 'super_admin'],
             true
-        ) || $user->isCpcItFunctionEmployee();
+        );
     }
 
     private function isGlobalSuperAdmin(User $user): bool
@@ -353,10 +347,7 @@ class FaultReportController extends Controller
     private function getFunction105Epfs(): array
     {
         $normalized = DB::table('cpc_master_employees')
-            ->where(
-                'source_function_id',
-                Employee::CPC_IT_FUNCTION_ID
-            )
+            ->where('source_function_id', 105)
             ->where('is_available', 1)
             ->whereNotNull('source_epf_no')
             ->pluck('source_epf_no')

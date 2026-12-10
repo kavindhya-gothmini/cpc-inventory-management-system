@@ -159,7 +159,7 @@ class ItemController extends Controller
      */
     public function create(): View
     {
-        $this->ensureItemCreationPermission();
+        $this->ensureSuperAdmin();
 
         $user = auth()->user();
         $branchId = $this->resolveUserBranchId($user);
@@ -230,7 +230,7 @@ class ItemController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $this->ensureItemCreationPermission();
+        $this->ensureSuperAdmin();
 
         // Enforce the user's branch BEFORE validation.
         $this->enforceRequestBranch($request);
@@ -916,18 +916,6 @@ class ItemController extends Controller
             abort(
                 403,
                 'Only Super Admin can add, edit, or delete inventory items.'
-            );
-        }
-    }
-
-    private function ensureItemCreationPermission(): void
-    {
-        $user = auth()->user();
-
-        if (! $user || ! $user->canCreateInventoryItems()) {
-            abort(
-                403,
-                'Only Super Admin and CPC IT Function employees can create inventory items.'
             );
         }
     }

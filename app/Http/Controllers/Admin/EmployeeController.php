@@ -189,10 +189,10 @@ class EmployeeController extends Controller
                 'This EPF number is already registered.',
 
             'department_id.exists' =>
-                'The selected department does not belong to the selected location.',
+                'The selected department does not belong to the selected branch.',
 
             'function_unit_id.exists' =>
-                'The selected sub-function does not belong to the selected department.',
+                'The selected function unit does not belong to the selected department.',
 
             'email.email' =>
                 'Please enter a valid email address containing @.',
@@ -364,10 +364,10 @@ class EmployeeController extends Controller
                 'This EPF number is already registered by another employee.',
 
             'department_id.exists' =>
-                'The selected department does not belong to the selected location.',
+                'The selected department does not belong to the selected branch.',
 
             'function_unit_id.exists' =>
-                'The selected sub-function does not belong to the selected department.',
+                'The selected function unit does not belong to the selected department.',
 
             'email.email' =>
                 'Please enter a valid email address containing @.',
