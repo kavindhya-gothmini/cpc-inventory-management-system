@@ -278,7 +278,8 @@
 
     // This follows the application's current role names.
     // Update this permission rule if you later add a separate IT role.
-    $canAccessItDashboard = in_array($role, ['admin', 'super_admin'], true);
+    $canAccessItDashboard = in_array($role, ['admin', 'super_admin'], true)
+        || $user->isCpcItFunctionEmployee();
 
     $branch = $user->branch ?? $user->employee?->branch;
     $branchName = $branch->name ?? 'Branch not assigned';

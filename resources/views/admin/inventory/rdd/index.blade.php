@@ -18,13 +18,15 @@
     $currentUser = auth()->user();
 
     $isAdmin = $currentUser
-        && $currentUser->role === 'admin';
+        && $currentUser->hasStandardAdminAccess()
+        && strtolower(trim((string) $currentUser->role)) !== 'super_admin';
 
     $isSuperAdmin = $currentUser
         && $currentUser->role === 'super_admin';
 
     $isEmployee = $currentUser
-        && $currentUser->role === 'employee';
+        && strtolower(trim((string) $currentUser->role)) === 'employee'
+        && ! $currentUser->isCpcItFunctionEmployee();
 
     $canManageRdd = $isAdmin || $isSuperAdmin;
 @endphp

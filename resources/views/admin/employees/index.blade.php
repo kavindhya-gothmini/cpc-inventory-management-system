@@ -951,7 +951,10 @@
 
                     {{-- EMPLOYEE READ-ONLY NOTICE --}}
 
-                    @if(auth()->user()->role === 'employee')
+                    @if(
+                        strtolower(trim((string) auth()->user()->role)) === 'employee'
+                        && ! auth()->user()->isCpcItFunctionEmployee()
+                    )
 
                         <div class="employee-readonly-notice">
 
@@ -977,7 +980,7 @@
                  EMPLOYEE = DISABLED
             ================================================== --}}
 
-            @if(in_array(auth()->user()->role, ['admin', 'super_admin'], true))
+            @if(auth()->user()->hasStandardAdminAccess())
 
                 <a
                     href="{{ route('admin.employees.create') }}"
@@ -1624,7 +1627,7 @@
                                              EMPLOYEE = DISABLED
                                         ================================================== --}}
 
-                                        @if(in_array(auth()->user()->role, ['admin', 'super_admin'], true))
+                                        @if(auth()->user()->hasStandardAdminAccess())
 
                                             <a
                                                 href="{{ route('admin.employees.edit', $employee->id) }}"
@@ -1660,7 +1663,7 @@
                                              EMPLOYEE = DISABLED
                                         ================================================== --}}
 
-                                        @if(in_array(auth()->user()->role, ['admin', 'super_admin'], true))
+                                        @if(auth()->user()->hasStandardAdminAccess())
 
                                             <form
                                                 action="{{ route('admin.employees.destroy', $employee->id) }}"
@@ -1783,7 +1786,7 @@
                      REGISTER FIRST EMPLOYEE
                 ================================================== --}}
 
-                @if(in_array(auth()->user()->role, ['admin', 'super_admin'], true))
+                @if(auth()->user()->hasStandardAdminAccess())
 
                     <a
                         href="{{ route('admin.employees.create') }}"

@@ -20,18 +20,22 @@
     $currentUser = auth()->user();
 
     $isAdmin = $currentUser
-        && $currentUser->role === 'admin';
+        && $currentUser->hasStandardAdminAccess()
+        && strtolower(trim((string) $currentUser->role)) !== 'super_admin';
 
     $isSuperAdmin = $currentUser
         && $currentUser->role === 'super_admin';
 
     $isEmployee = $currentUser
-        && $currentUser->role === 'employee';
+        && strtolower(trim((string) $currentUser->role)) === 'employee'
+        && ! $currentUser->isCpcItFunctionEmployee();
 
     /*
      * Inventory management permissions.
      */
     $canManageInventory = $isAdmin || $isSuperAdmin;
+    $canCreateInventoryItems = $currentUser
+        && $currentUser->canCreateInventoryItems();
 
     /*
      * Employee is strictly read-only for inventory.
@@ -1225,7 +1229,7 @@
 
                 <div class="inventory-hero-action">
 
-                    @if ($canManageInventory)
+                    @if ($canCreateInventoryItems)
 
                         <a
                             href="{{ route('admin.items.create') }}"
@@ -1246,7 +1250,7 @@
                             type="button"
                             class="btn-inventory-primary inventory-disabled-action"
                             onclick="inventoryPermissionMessage('add')"
-                            title="Employee accounts cannot add inventory items."
+                            title="Only Super Admin and CPC IT Function employees can add inventory items."
                             aria-label="Add Inventory Item disabled"
                         >
 
