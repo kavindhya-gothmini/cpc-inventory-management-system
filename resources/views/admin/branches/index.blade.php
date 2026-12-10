@@ -20,13 +20,15 @@
 $currentUser = auth()->user();
 
 $isSuperAdmin = $currentUser
-    && $currentUser->role === 'super_admin';
+    && strtolower(trim((string) $currentUser->role)) === 'super_admin';
 
 $isAdmin = $currentUser
-    && $currentUser->role === 'admin';
+    && $currentUser->hasStandardAdminAccess()
+    && ! $isSuperAdmin;
 
 $isEmployee = $currentUser
-    && $currentUser->role === 'employee';
+    && strtolower(trim((string) $currentUser->role)) === 'employee'
+    && ! $currentUser->isCpcItFunctionEmployee();
 
 /*
  * Only Super Admin can manage Branch master data.

@@ -545,17 +545,17 @@
 
                             <div class="row g-3">
 
-                                {{-- Branch --}}
+                                {{-- Location / Branch --}}
                                 <div class="col-md-4">
                                     <label for="branch_id" class="form-label">
-                                        Branch <span class="required-mark">*</span>
+                                        Location <span class="required-mark">*</span>
                                     </label>
 
                                     <select id="branch_id"
                                             name="branch_id"
                                             class="form-select @error('branch_id') is-invalid @enderror"
                                             required>
-                                        <option value="">Select Branch</option>
+                                        <option value="">Select Location</option>
                                         @foreach ($branches as $branch)
                                             <option value="{{ $branch->id }}"
                                                 @selected(old('branch_id') == $branch->id)>
@@ -598,14 +598,16 @@
                                     @enderror
                                 </div>
 
-                                {{-- Function Unit --}}
+                                {{-- Sub-function / Function Unit --}}
                                 <div class="col-md-4">
-                                    <label for="function_unit_id" class="form-label">Function Unit</label>
+                                    <label for="function_unit_id" class="form-label">
+                                        Sub-function (Function Unit)
+                                    </label>
 
                                     <select id="function_unit_id"
                                             name="function_unit_id"
                                             class="form-select @error('function_unit_id') is-invalid @enderror">
-                                        <option value="">Select Function Unit</option>
+                                        <option value="">Select Sub-function</option>
                                         @foreach ($functionUnits as $functionUnit)
                                             <option value="{{ $functionUnit->id }}"
                                                     data-department-id="{{ $functionUnit->department_id }}"
@@ -614,6 +616,10 @@
                                             </option>
                                         @endforeach
                                     </select>
+
+                                    <span class="field-help">
+                                        Options are filtered by the selected location and department.
+                                    </span>
 
                                     @error('function_unit_id')
                                         <div class="invalid-feedback">{{ $message }}</div>
@@ -1208,11 +1214,25 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     });
 
+    const departmentsById = new Map(
+        originalDepartmentOptions
+            .filter(function (option) {
+                return option.value !== '';
+            })
+            .map(function (option) {
+                return [String(option.value), option];
+            })
+    );
+
     const originalFunctionUnitOptions = Array.from(functionUnitSelect.options).map(function (option) {
+        const department =
+            departmentsById.get(String(option.dataset.departmentId || ''));
+
         return {
             value: option.value,
             text: option.text,
-            departmentId: option.dataset.departmentId || ''
+            departmentId: option.dataset.departmentId || '',
+            branchId: department ? department.branchId : ''
         };
     });
 
@@ -1229,7 +1249,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
-        defaultOption.textContent = selectedBranchId ? 'Select Department' : 'Select Branch First';
+        defaultOption.textContent = selectedBranchId
+            ? 'Select Department'
+            : 'Select Location First';
         departmentSelect.appendChild(defaultOption);
 
         if (!selectedBranchId) {
@@ -1280,7 +1302,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
         defaultOption.textContent = selectedDepartmentId
-            ? 'Select Function Unit'
+            ? 'Select Sub-function'
             : 'Select Department First';
 
         functionUnitSelect.appendChild(defaultOption);
@@ -1291,7 +1313,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         originalFunctionUnitOptions.forEach(function (item) {
-            if (!item.value || String(item.departmentId) !== String(selectedDepartmentId)) {
+            if (
+                !item.value ||
+                String(item.departmentId) !== String(selectedDepartmentId) ||
+                String(item.branchId) !== String(branchSelect.value)
+            ) {
                 return;
             }
 

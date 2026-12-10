@@ -201,6 +201,25 @@ Route::prefix('admin')
         'role:admin,employee,super_admin',
     ])
     ->group(function () {
+        /*
+        |--------------------------------------------------------------------------
+        | Inventory Item Creation
+        |--------------------------------------------------------------------------
+        |
+        | ItemController authorizes Super Admins and CPC IT Function employees.
+        |
+        */
+
+        Route::get(
+            'items/create',
+            [ItemController::class, 'create']
+        )->name('items.create');
+
+        Route::post(
+            'items',
+            [ItemController::class, 'store']
+        )->name('items.store');
+
         Route::middleware('role:admin,super_admin')->group(function () {
             Route::get(
                 'fault-reports',
@@ -257,16 +276,6 @@ Route::prefix('admin')
             | Super Admin — Inventory Item Management
             |--------------------------------------------------------------------------
             */
-
-            Route::get(
-                'items/create',
-                [ItemController::class, 'create']
-            )->name('items.create');
-
-            Route::post(
-                'items',
-                [ItemController::class, 'store']
-            )->name('items.store');
 
             Route::get(
                 'items/{item}/edit',

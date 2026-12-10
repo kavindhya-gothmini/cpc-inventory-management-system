@@ -3,7 +3,11 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\EmployeeLoginController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Middleware\RoleMiddleware;
 use App\Models\Employee;
+use App\Models\User;
+use App\Services\CpcMasterDataSyncService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +159,98 @@ class EmployeeLoginMasterCacheTest extends TestCase
         $this->assertSame('Technology', $sourceEmployee->function_name);
         $this->assertSame('IT', $sourceEmployee->sub_function);
         $this->assertSame('Refinery', $sourceEmployee->source_location_name);
+    }
+
+    public function test_account_creation_provides_cpc_sub_functions_for_filtering(): void
+    {
+        DB::table('cpc_master_employees')
+            ->where('source_epf_no', '10360')
+            ->update(['source_function_id' => 105]);
+
+        $syncService = \Mockery::mock(CpcMasterDataSyncService::class);
+        $syncService->shouldReceive('syncBranches')->once();
+        $this->app->instance(CpcMasterDataSyncService::class, $syncService);
+
+        $view = app(UserController::class)->create();
+        $subFunctions = $view->getData()['subFunctions'];
+
+        $this->assertCount(1, $subFunctions);
+        $this->assertSame(
+            2,
+            (int) $subFunctions->first()->source_sub_function_id
+        );
+        $this->assertSame('IT', $subFunctions->first()->sub_function_name);
+    }
+
+    public function test_it_function_employee_gets_admin_and_item_creation_access_only(): void
+    {
+        DB::table('cpc_master_employees')
+            ->where('source_epf_no', '10360')
+            ->update(['source_function_id' => Employee::CPC_IT_FUNCTION_ID]);
+
+        $itEmployee = new User([
+            'role' => 'employee',
+            'epf_number' => '10360',
+        ]);
+        $itEmployee->setRelation('employee', new Employee([
+            'epf_no' => '10360',
+        ]));
+
+        $this->assertTrue($itEmployee->isCpcItFunctionEmployee());
+        $this->assertTrue($itEmployee->hasStandardAdminAccess());
+        $this->assertTrue($itEmployee->canCreateInventoryItems());
+
+        $itStandardAdmin = new User([
+            'role' => 'admin',
+            'epf_number' => '10360',
+        ]);
+        $itStandardAdmin->setRelation('employee', new Employee([
+            'epf_no' => '10360',
+        ]));
+        $this->assertTrue($itStandardAdmin->isCpcItFunctionEmployee());
+        $this->assertTrue($itStandardAdmin->canCreateInventoryItems());
+
+        $standardAdmin = new User(['role' => 'admin']);
+        $this->assertFalse($standardAdmin->isCpcItFunctionEmployee());
+        $this->assertTrue($standardAdmin->hasStandardAdminAccess());
+        $this->assertFalse($standardAdmin->canCreateInventoryItems());
+
+        $superAdmin = new User(['role' => 'super_admin']);
+        $this->assertTrue($superAdmin->hasStandardAdminAccess());
+        $this->assertTrue($superAdmin->canCreateInventoryItems());
+
+        $middleware = app(RoleMiddleware::class);
+        \Illuminate\Support\Facades\Auth::setUser($itEmployee);
+        $adminResponse = $middleware->handle(
+            Request::create('/admin/it-access-test'),
+            fn ($request) => response('allowed'),
+            'admin'
+        );
+
+        $this->assertSame('allowed', $adminResponse->getContent());
+
+        try {
+            $middleware->handle(
+                Request::create('/admin/super-admin-access-test'),
+                fn ($request) => response('unexpected'),
+                'super_admin'
+            );
+            $this->fail('IT Function employees must not receive Super Admin access.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $regularEmployee = new User([
+            'role' => 'employee',
+            'epf_number' => '55555',
+        ]);
+        $regularEmployee->setRelation('employee', new Employee([
+            'epf_no' => '55555',
+        ]));
+
+        $this->assertFalse($regularEmployee->isCpcItFunctionEmployee());
+        $this->assertFalse($regularEmployee->hasStandardAdminAccess());
+        $this->assertFalse($regularEmployee->canCreateInventoryItems());
     }
 
     public function test_login_can_be_created_when_employee_has_no_department(): void

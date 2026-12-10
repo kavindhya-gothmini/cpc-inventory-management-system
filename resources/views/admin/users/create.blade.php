@@ -926,7 +926,7 @@
                                 </label>
 
                                 <div class="row g-3 mb-3">
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label
                                             for="employeeLocationFilter"
                                             class="form-label"
@@ -943,7 +943,27 @@
                                         </select>
                                     </div>
 
-                                    <div class="col-md-8">
+                                    <div class="col-md-3">
+                                        <label
+                                            for="employeeSubFunctionFilter"
+                                            class="form-label"
+                                        >
+                                            Filter by Sub-function
+                                        </label>
+                                        <select
+                                            id="employeeSubFunctionFilter"
+                                            class="form-select"
+                                        >
+                                            <option value="">All sub-functions</option>
+                                            @foreach ($subFunctions as $subFunction)
+                                                <option value="{{ $subFunction->source_sub_function_id }}">
+                                                    {{ $subFunction->sub_function_name }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-6">
                                         <label
                                             for="employeeSearch"
                                             class="form-label"
@@ -1000,8 +1020,10 @@
                                                 data-designation="{{ $employee->designation_name }}"
                                                 data-branch="{{ $employee->location_name }}"
                                                 data-source-location="{{ $employee->source_location_id }}"
+                                                data-sub-function-id="{{ $employee->source_sub_function_id }}"
+                                                data-sub-function="{{ $employee->sub_function_name }}"
                                                 data-department=""
-                                                data-function-unit="Function 105"
+                                                data-function-unit="{{ $employee->sub_function_name }}"
                                                 {{ old('employee_id') == $employee->source_epf_no ? 'selected' : '' }}
                                             >
 
@@ -1088,7 +1110,7 @@
                                         <div class="employee-detail">
 
                                             <strong>
-                                                Function Unit
+                                                Sub-function
                                             </strong>
 
                                             <span id="summaryFunctionUnit">
@@ -1843,6 +1865,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const employeeLocationFilter =
         document.getElementById('employeeLocationFilter');
 
+    const employeeSubFunctionFilter =
+        document.getElementById('employeeSubFunctionFilter');
+
     const employeeSearch =
         document.getElementById('employeeSearch');
 
@@ -2239,48 +2264,98 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? employeeLocationFilter.value
                 : 'all';
 
+        const employeeOptionsList =
+            Array.from(employeeSelect.options).filter(function (option) {
+                return Boolean(option.value);
+            });
+
+        function employeeMatchesLocation(option) {
+
+            const locationName =
+                (option.dataset.branch || '').toLowerCase();
+
+            const isHeadOffice =
+                locationName.includes('head office');
+
+            const isRefinery =
+                option.dataset.sourceLocation === '1000' ||
+                locationName.includes('refinery');
+
+            return selectedLocation === 'all' ||
+                (selectedLocation === 'head_office' && isHeadOffice) ||
+                (selectedLocation === 'refinery' && isRefinery);
+
+        }
+
+        const availableSubFunctionIds = new Set(
+            employeeOptionsList
+                .filter(employeeMatchesLocation)
+                .map(function (option) {
+                    return option.dataset.subFunctionId;
+                })
+                .filter(Boolean)
+        );
+
+        if (employeeSubFunctionFilter) {
+            Array.from(employeeSubFunctionFilter.options).forEach(
+                function (option) {
+                    if (!option.value) {
+                        return;
+                    }
+
+                    const isAvailable =
+                        availableSubFunctionIds.has(option.value);
+
+                    option.hidden = !isAvailable;
+                    option.disabled = !isAvailable;
+                }
+            );
+
+            if (
+                employeeSubFunctionFilter.value &&
+                !availableSubFunctionIds.has(employeeSubFunctionFilter.value)
+            ) {
+                employeeSubFunctionFilter.value = '';
+            }
+        }
+
+        const selectedSubFunction =
+            employeeSubFunctionFilter
+                ? employeeSubFunctionFilter.value
+                : '';
+
         let searchTerm =
             employeeSearch
                 ? employeeSearch.value.trim().toLowerCase()
                 : '';
 
-        const matchingEmployees =
-            Array.from(employeeSelect.options).filter(function (option) {
+        function employeeMatchesFilters(option) {
 
-                if (!option.value) {
-                    return false;
-                }
+            const searchableText = [
+                option.dataset.epf,
+                option.dataset.name,
+                option.dataset.designation,
+                option.dataset.branch,
+                option.dataset.department,
+                option.dataset.functionUnit,
+                option.dataset.subFunction
+            ].join(' ').toLowerCase();
 
-                const branch =
-                    (option.dataset.branch || '').toLowerCase();
+            const matchesSearch =
+                !searchTerm || searchableText.includes(searchTerm);
 
-                const isHeadOffice =
-                    branch.includes('head office');
+            const matchesSubFunction =
+                !selectedSubFunction ||
+                option.dataset.subFunctionId === selectedSubFunction;
 
-                const isRefinery =
-                    option.dataset.sourceLocation === '1000' ||
-                    branch.includes('refinery');
+            return employeeMatchesLocation(option) &&
+                matchesSubFunction &&
+                matchesSearch;
 
-                const matchesLocation =
-                    selectedLocation === 'all' ||
-                    (selectedLocation === 'head_office' && isHeadOffice) ||
-                    (selectedLocation === 'refinery' && isRefinery);
+        }
 
-                const searchableText = [
-                    option.dataset.epf,
-                    option.dataset.name,
-                    option.dataset.designation,
-                    option.dataset.branch,
-                    option.dataset.department,
-                    option.dataset.functionUnit
-                ].join(' ').toLowerCase();
-
-                const matchesSearch =
-                    !searchTerm || searchableText.includes(searchTerm);
-
-                return matchesLocation && matchesSearch;
-
-            });
+        let matchingEmployees =
+            employeeOptionsList.filter(employeeMatchesFilters);
 
         if (
             employeeSelect.value &&
@@ -2296,6 +2371,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             searchTerm = '';
             updateEmployeeSummary();
+            matchingEmployees =
+                employeeOptionsList.filter(employeeMatchesFilters);
         }
 
         if (employeeOptions) {
@@ -2347,7 +2424,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 emptyResult.className = 'dropdown-item-text text-muted';
                 emptyResult.setAttribute('role', 'status');
                 emptyResult.textContent =
-                    'No employees match the selected location and search.';
+                    'No employees match the selected location, sub-function and search.';
                 employeeOptions.appendChild(emptyResult);
             }
 
@@ -2368,6 +2445,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (employeeLocationFilter) {
             employeeLocationFilter.addEventListener(
+                'change',
+                function () {
+                    filterEmployees(true);
+                }
+            );
+        }
+
+        if (employeeSubFunctionFilter) {
+            employeeSubFunctionFilter.addEventListener(
                 'change',
                 function () {
                     filterEmployees(true);

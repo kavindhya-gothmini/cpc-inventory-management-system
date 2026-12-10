@@ -117,13 +117,14 @@ class UserController extends Controller
                 '=',
                 'e.source_sub_function_id'
             )
-            ->where('e.source_function_id', 105)
+            ->where('e.source_function_id', Employee::CPC_IT_FUNCTION_ID)
             ->orderBy('e.full_name')
             ->get([
                 'e.source_epf_no',
                 'e.full_name',
                 'e.name_with_initials',
                 'e.source_location_id',
+                'e.source_sub_function_id',
                 'd.designation_name',
                 'sf.sub_function_name',
                 'l.location_name',
@@ -138,9 +139,18 @@ class UserController extends Controller
             })
             ->values();
 
+        $subFunctions = $employees
+            ->filter(function ($employee) {
+                return $employee->source_sub_function_id !== null
+                    && trim((string) $employee->sub_function_name) !== '';
+            })
+            ->unique('source_sub_function_id')
+            ->sortBy('sub_function_name')
+            ->values();
+
         return view(
             'admin.users.create',
-            compact('employees')
+            compact('employees', 'subFunctions')
         );
     }
 
@@ -303,7 +313,7 @@ class UserController extends Controller
                 '=',
                 'c.source_location_id'
             )
-            ->where('c.source_function_id', 105)
+            ->where('c.source_function_id', Employee::CPC_IT_FUNCTION_ID)
             ->whereIn('c.source_epf_no', [
                 $selectedEpf,
                 $normalizedEpf,

@@ -13,6 +13,7 @@ class Employee extends Model
     use HasFactory;
 
     public const REFINERY_SOURCE_LOCATION_ID = 1000;
+    public const CPC_IT_FUNCTION_ID = 105;
 
     /**
      * The attributes that are mass assignable.
