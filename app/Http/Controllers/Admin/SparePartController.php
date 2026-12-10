@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\SparePart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SparePartController extends Controller
@@ -16,7 +18,8 @@ class SparePartController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = SparePart::query();
+        $baseQuery = $this->scopedSparePartsQuery($request->user());
+        $query = clone $baseQuery;
 
         /*
         |--------------------------------------------------------------------------
@@ -39,7 +42,6 @@ class SparePartController extends Controller
             });
         }
 
-
         /*
         |--------------------------------------------------------------------------
         | Category Filter
@@ -52,7 +54,6 @@ class SparePartController extends Controller
                 $request->category
             );
         }
-
 
         /*
         |--------------------------------------------------------------------------
@@ -67,15 +68,14 @@ class SparePartController extends Controller
             );
         }
 
-
         /*
         |--------------------------------------------------------------------------
         | Stock Filter
         |--------------------------------------------------------------------------
         */
-        if ($request->filled('stock_status')) {
+        if ($request->filled('stock')) {
 
-            if ($request->stock_status === 'low') {
+            if ($request->input('stock') === 'low') {
 
                 $query->whereColumn(
                     'quantity',
@@ -84,7 +84,7 @@ class SparePartController extends Controller
                 );
             }
 
-            if ($request->stock_status === 'out') {
+            if ($request->input('stock') === 'out') {
 
                 $query->where(
                     'quantity',
@@ -92,7 +92,7 @@ class SparePartController extends Controller
                 );
             }
 
-            if ($request->stock_status === 'available') {
+            if ($request->input('stock') === 'available') {
 
                 $query->where(
                     'quantity',
@@ -102,29 +102,29 @@ class SparePartController extends Controller
             }
         }
 
-
         /*
         |--------------------------------------------------------------------------
         | Warranty Filter
         |--------------------------------------------------------------------------
         */
-        if ($request->filled('warranty_status')) {
+        if ($request->filled('warranty')) {
 
-            if ($request->warranty_status === 'active') {
+            if ($request->input('warranty') === 'active') {
 
                 $query->where(function ($q) {
 
-                    $q->whereNull('warranty_end')
-                        ->orWhereDate(
-                            'warranty_end',
-                            '>=',
-                            now()->toDateString()
-                        );
-
+                    $q->where(function ($warrantyQuery) {
+                        $warrantyQuery->whereNotNull('warranty_start')
+                            ->whereNull('warranty_end');
+                    })->orWhereDate(
+                        'warranty_end',
+                        '>',
+                        now()->addDays(30)->toDateString()
+                    );
                 });
             }
 
-            if ($request->warranty_status === 'expired') {
+            if ($request->input('warranty') === 'expired') {
 
                 $query->whereNotNull('warranty_end')
                     ->whereDate(
@@ -134,7 +134,7 @@ class SparePartController extends Controller
                     );
             }
 
-            if ($request->warranty_status === 'expiring') {
+            if ($request->input('warranty') === 'expiring') {
 
                 $query->whereNotNull('warranty_end')
                     ->whereBetween(
@@ -145,58 +145,61 @@ class SparePartController extends Controller
                         ]
                     );
             }
-        }
 
+            if ($request->input('warranty') === 'none') {
+
+                $query->whereNull('warranty_start')
+                    ->whereNull('warranty_end');
+            }
+        }
 
         /*
         |--------------------------------------------------------------------------
         | Categories
         |--------------------------------------------------------------------------
         */
-        $categories = SparePart::query()
+        $categories = (clone $baseQuery)
             ->whereNotNull('category')
             ->where('category', '!=', '')
             ->distinct()
             ->orderBy('category')
             ->pluck('category');
 
-
         /*
         |--------------------------------------------------------------------------
         | Statistics
         |--------------------------------------------------------------------------
         */
-        $totalParts = SparePart::count();
+        $totalParts = (clone $baseQuery)->count();
 
-        $activeParts = SparePart::where(
+        $activeParts = (clone $baseQuery)->where(
             'status',
             'active'
         )->count();
 
-        $inactiveParts = SparePart::where(
+        $inactiveParts = (clone $baseQuery)->where(
             'status',
             'inactive'
         )->count();
 
-        $lowStockParts = SparePart::whereColumn(
+        $lowStockParts = (clone $baseQuery)->whereColumn(
             'quantity',
             '<=',
             'minimum_stock'
         )->count();
 
-        $outOfStockParts = SparePart::where(
+        $outOfStockParts = (clone $baseQuery)->where(
             'quantity',
             0
         )->count();
 
-        $totalStock = SparePart::sum('quantity');
+        $totalStock = (clone $baseQuery)->sum('quantity');
 
-        $totalStockValue = SparePart::query()
+        $totalStockValue = (clone $baseQuery)
             ->selectRaw(
                 'COALESCE(SUM(quantity * unit_price), 0) as total'
             )
             ->value('total');
-
 
         /*
         |--------------------------------------------------------------------------
@@ -207,7 +210,6 @@ class SparePartController extends Controller
             ->latest('id')
             ->paginate(15)
             ->withQueryString();
-
 
         return view(
             'admin.inventory.repairs.spare-parts.index',
@@ -225,104 +227,31 @@ class SparePartController extends Controller
         );
     }
 
-
     /**
      * Show create form.
      */
-    public function create(): View
+    public function create(Request $request): View
     {
+        $this->ensureUsableBranch($request->user());
+
+        $branches = $this->availableBranches($request->user());
+
         return view(
-            'admin.inventory.repairs.spare-parts.create'
+            'admin.inventory.repairs.spare-parts.create',
+            compact('branches')
         );
     }
-
 
     /**
      * Store spare part.
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
+        $this->enforceRequestBranch($request);
 
-            'part_code' => [
-                'required',
-                'string',
-                'max:255',
-                'unique:spare_parts,part_code',
-            ],
-
-            'part_name' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'category' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'description' => [
-                'nullable',
-                'string',
-            ],
-
-            'supplier_name' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'supplier_reference' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'quantity' => [
-                'required',
-                'integer',
-                'min:0',
-            ],
-
-            'minimum_stock' => [
-                'required',
-                'integer',
-                'min:0',
-            ],
-
-            'unit_price' => [
-                'required',
-                'numeric',
-                'min:0',
-                'max:9999999999.99',
-            ],
-
-            'warranty_start' => [
-                'nullable',
-                'date',
-            ],
-
-            'warranty_end' => [
-                'nullable',
-                'date',
-                'after_or_equal:warranty_start',
-            ],
-
-            'location' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'status' => [
-                'required',
-                'in:active,inactive',
-            ],
-
-        ]);
-
+        $validated = $request->validate(
+            $this->validationRules($request)
+        );
 
         DB::transaction(function () use ($validated) {
 
@@ -333,10 +262,7 @@ class SparePartController extends Controller
             | Create Spare Part
             |--------------------------------------------------------------------------
             */
-            $sparePart = SparePart::create(
-                $validated
-            );
-
+            $sparePart = SparePart::create($validated);
 
             /*
             |--------------------------------------------------------------------------
@@ -357,13 +283,11 @@ class SparePartController extends Controller
 
                     'reference' => 'INITIAL-STOCK',
 
-                    'remarks' =>
-                        'Initial stock received when spare part was created.',
+                    'remarks' => 'Initial stock received when spare part was created.',
 
                 ]);
             }
         });
-
 
         return redirect()
             ->route('admin.inventory.repairs.spare-parts.index')
@@ -373,24 +297,13 @@ class SparePartController extends Controller
             );
     }
 
-
     /**
      * Display spare part.
      */
     public function show(SparePart $sparePart): View
     {
-        $sparePart->load([
-            'stockMovements.repair',
-            'documents',
-            'repairSpareParts.repair',
-        ]);
+        $this->ensureBranchAccess($sparePart);
 
-
-        /*
-        |--------------------------------------------------------------------------
-        | Recent Stock Movements
-        |--------------------------------------------------------------------------
-        */
         $recentMovements = $sparePart
             ->stockMovements()
             ->with('repair')
@@ -398,21 +311,15 @@ class SparePartController extends Controller
             ->limit(20)
             ->get();
 
-
-        /*
-        |--------------------------------------------------------------------------
-        | Recent Usage
-        |--------------------------------------------------------------------------
-        */
         $recentUsage = $sparePart
             ->repairSpareParts()
-            ->with([
-                'repair.item',
-            ])
+            ->with('repair.item')
             ->latest()
             ->limit(20)
             ->get();
 
+        $sparePart->setRelation('stockMovements', $recentMovements);
+        $sparePart->setRelation('repairSpareParts', $recentUsage);
 
         return view(
             'admin.inventory.repairs.spare-parts.show',
@@ -424,18 +331,21 @@ class SparePartController extends Controller
         );
     }
 
-
     /**
      * Show edit form.
      */
-    public function edit(SparePart $sparePart): View
+    public function edit(Request $request, SparePart $sparePart): View
     {
+        $this->ensureBranchAccess($sparePart);
+        $this->ensureUsableBranch($request->user());
+
+        $branches = $this->availableBranches($request->user());
+
         return view(
             'admin.inventory.repairs.spare-parts.edit',
-            compact('sparePart')
+            compact('sparePart', 'branches')
         );
     }
-
 
     /**
      * Update spare part.
@@ -444,144 +354,56 @@ class SparePartController extends Controller
         Request $request,
         SparePart $sparePart
     ): RedirectResponse {
+        $this->ensureBranchAccess($sparePart);
+        $this->enforceRequestBranch($request);
 
-        $validated = $request->validate([
-
-            'part_code' => [
-                'required',
-                'string',
-                'max:255',
-                'unique:spare_parts,part_code,' . $sparePart->id,
-            ],
-
-            'part_name' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'category' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'description' => [
-                'nullable',
-                'string',
-            ],
-
-            'supplier_name' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'supplier_reference' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'quantity' => [
-                'required',
-                'integer',
-                'min:0',
-            ],
-
-            'minimum_stock' => [
-                'required',
-                'integer',
-                'min:0',
-            ],
-
-            'unit_price' => [
-                'required',
-                'numeric',
-                'min:0',
-                'max:9999999999.99',
-            ],
-
-            'warranty_start' => [
-                'nullable',
-                'date',
-            ],
-
-            'warranty_end' => [
-                'nullable',
-                'date',
-                'after_or_equal:warranty_start',
-            ],
-
-            'location' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-
-            'status' => [
-                'required',
-                'in:active,inactive',
-            ],
-
-        ]);
-
+        $validated = $request->validate(
+            $this->validationRules($request, $sparePart)
+        );
 
         DB::transaction(function () use (
             $validated,
             $sparePart
         ) {
+            $lockedSparePart = SparePart::query()
+                ->lockForUpdate()
+                ->findOrFail($sparePart->id);
 
-            $oldQuantity = (int) $sparePart->quantity;
+            $this->ensureBranchAccess($lockedSparePart);
 
+            if (
+                (int) $lockedSparePart->branch_id
+                        !== (int) $validated['branch_id']
+                && $lockedSparePart->repairSpareParts()->exists()
+            ) {
+                abort(
+                    422,
+                    'A spare part already used in repairs cannot be moved to another branch.'
+                );
+            }
+
+            $oldQuantity = (int) $lockedSparePart->quantity;
             $newQuantity = (int) $validated['quantity'];
 
+            $lockedSparePart->update($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Spare Part
-            |--------------------------------------------------------------------------
-            */
-            $sparePart->update(
-                $validated
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Record Manual Stock Adjustment
-            |--------------------------------------------------------------------------
-            */
             if ($oldQuantity !== $newQuantity) {
+                $difference = abs($newQuantity - $oldQuantity);
 
-                $difference = abs(
-                    $newQuantity - $oldQuantity
-                );
-
-
-                $sparePart->stockMovements()->create([
-
+                $lockedSparePart->stockMovements()->create([
                     'movement_type' => 'adjustment',
-
                     'quantity' => $difference,
-
                     'quantity_before' => $oldQuantity,
-
                     'quantity_after' => $newQuantity,
-
                     'reference' => 'MANUAL-ADJUSTMENT',
-
-                    'remarks' =>
-                        'Stock quantity adjusted from '
-                        . $oldQuantity
-                        . ' to '
-                        . $newQuantity
-                        . '.',
-
+                    'remarks' => 'Stock quantity adjusted from '
+                        .$oldQuantity
+                        .' to '
+                        .$newQuantity
+                        .'.',
                 ]);
             }
         });
-
 
         return redirect()
             ->route(
@@ -594,48 +416,178 @@ class SparePartController extends Controller
             );
     }
 
-
     /**
      * Delete spare part.
      */
     public function destroy(
         SparePart $sparePart
     ): RedirectResponse {
-
-        /*
-        |--------------------------------------------------------------------------
-        | Prevent deletion when used in repairs
-        |--------------------------------------------------------------------------
-        */
-        $hasUsage = $sparePart
-            ->repairSpareParts()
-            ->exists();
-
-
-        if ($hasUsage) {
-
-            return redirect()
-                ->back()
-                ->with(
-                    'error',
-                    'This spare part cannot be deleted because it has already been used in a repair.'
-                );
-        }
-
+        $this->ensureBranchAccess($sparePart);
 
         DB::transaction(function () use ($sparePart) {
+            $lockedSparePart = SparePart::query()
+                ->lockForUpdate()
+                ->findOrFail($sparePart->id);
 
-            $sparePart->delete();
+            $this->ensureBranchAccess($lockedSparePart);
+
+            if ($lockedSparePart->repairSpareParts()->exists()) {
+                abort(
+                    422,
+                    'This spare part cannot be deleted because it has already been used in a repair.'
+                );
+            }
+
+            $lockedSparePart->delete();
         });
 
-
         return redirect()
-            ->route(
-                'admin.inventory.repairs.spare-parts.index'
-            )
-            ->with(
-                'success',
-                'Spare part deleted successfully.'
+            ->route('admin.inventory.repairs.spare-parts.index')
+            ->with('success', 'Spare part deleted successfully.');
+    }
+
+    /**
+     * Build branch-scoped spare-part validation rules.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function validationRules(
+        Request $request,
+        ?SparePart $sparePart = null
+    ): array {
+        return [
+            'branch_id' => [
+                'required',
+                'integer',
+                'exists:branches,id',
+            ],
+            'part_code' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('spare_parts', 'part_code')
+                    ->where(fn ($query) => $query->where(
+                        'branch_id',
+                        $request->input('branch_id')
+                    ))
+                    ->ignore($sparePart?->id),
+            ],
+            'part_name' => ['required', 'string', 'max:200'],
+            'category' => ['nullable', 'string', 'max:150'],
+            'description' => ['nullable', 'string'],
+            'supplier_name' => ['nullable', 'string', 'max:200'],
+            'supplier_reference' => ['nullable', 'string', 'max:150'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'minimum_stock' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'unit_price' => [
+                'required',
+                'numeric',
+                'min:0',
+                'max:9999999999.99',
+            ],
+            'warranty_start' => ['nullable', 'date'],
+            'warranty_end' => [
+                'nullable',
+                'date',
+                'after_or_equal:warranty_start',
+            ],
+            'location' => ['nullable', 'string', 'max:200'],
+            'status' => ['required', 'in:active,inactive'],
+        ];
+    }
+
+    private function scopedSparePartsQuery($user)
+    {
+        $query = SparePart::query();
+
+        if ($this->isGlobalSuperAdmin($user)) {
+            return $query;
+        }
+
+        $branchId = $this->resolveUserBranchId($user);
+
+        if ($branchId === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('branch_id', $branchId);
+    }
+
+    private function ensureBranchAccess(SparePart $sparePart): void
+    {
+        $user = auth()->user();
+
+        abort_unless($user, 403);
+
+        if ($this->isGlobalSuperAdmin($user)) {
+            return;
+        }
+
+        $branchId = $this->resolveUserBranchId($user);
+
+        abort_unless(
+            $branchId !== null
+                && (int) $sparePart->branch_id === $branchId,
+            404
+        );
+    }
+
+    private function enforceRequestBranch(Request $request): void
+    {
+        $user = $request->user();
+
+        abort_unless($user, 403);
+
+        if ($this->isGlobalSuperAdmin($user)) {
+            return;
+        }
+
+        $branchId = $this->resolveUserBranchId($user);
+
+        abort_if($branchId === null, 403, 'Your account has no assigned branch.');
+
+        $request->merge(['branch_id' => $branchId]);
+    }
+
+    private function ensureUsableBranch($user): void
+    {
+        if (! $this->isGlobalSuperAdmin($user)) {
+            abort_if(
+                $this->resolveUserBranchId($user) === null,
+                403,
+                'Your account has no assigned branch.'
             );
+        }
+    }
+
+    private function availableBranches($user)
+    {
+        if ($this->isGlobalSuperAdmin($user)) {
+            return Branch::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get();
+        }
+
+        $branchId = $this->resolveUserBranchId($user);
+
+        return Branch::query()
+            ->whereKey($branchId)
+            ->orderBy('name')
+            ->get();
+    }
+
+    private function resolveUserBranchId($user): ?int
+    {
+        $branchId = $user?->branch_id
+            ?? $user?->employee?->branch_id;
+
+        return $branchId === null ? null : (int) $branchId;
+    }
+
+    private function isGlobalSuperAdmin($user): bool
+    {
+        return strtolower((string) $user?->role) === 'super_admin'
+            && $this->resolveUserBranchId($user) === null;
     }
 }

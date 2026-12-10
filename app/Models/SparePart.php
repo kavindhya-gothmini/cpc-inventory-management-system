@@ -88,11 +88,6 @@ class SparePart extends Model
     |--------------------------------------------------------------------------
     */
 
-    public function documents(): HasMany
-    {
-        return $this->hasMany(SparePartDocument::class);
-    }
-
     /*
     |--------------------------------------------------------------------------
     | Warranty Helpers
@@ -101,7 +96,7 @@ class SparePart extends Model
 
     public function getWarrantyStatusAttribute(): string
     {
-        if (!$this->warranty_start && !$this->warranty_end) {
+        if (! $this->warranty_start && ! $this->warranty_end) {
             return 'No Warranty';
         }
 

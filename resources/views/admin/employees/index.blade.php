@@ -1252,6 +1252,29 @@
 
                     </div>
 
+                    <form
+                        method="GET"
+                        action="{{ route('admin.employees.index') }}"
+                    >
+                        <label class="visually-hidden" for="employeeLocationFilter">
+                            Filter employees by location
+                        </label>
+                        <select
+                            id="employeeLocationFilter"
+                            name="location"
+                            class="form-select"
+                            aria-label="Filter employees by location"
+                            onchange="this.form.submit()"
+                        >
+                            <option value="all" @selected($locationFilter === 'all')>
+                                All Employees
+                            </option>
+                            <option value="refinery" @selected($locationFilter === 'refinery')>
+                                Refinery Employees
+                            </option>
+                        </select>
+                    </form>
+
 
                     {{-- RESET --}}
 
@@ -1298,6 +1321,8 @@
                             <th>Designation</th>
 
                             <th>Branch</th>
+
+                            <th>HAPIS Location</th>
 
                             <th>Department</th>
 
@@ -1412,6 +1437,20 @@
                                         </span>
 
                                     </div>
+
+                                </td>
+
+                                {{-- HAPIS SOURCE LOCATION --}}
+
+                                <td>
+
+                                    @if ($employee->source_location_id === \App\Models\Employee::REFINERY_SOURCE_LOCATION_ID)
+                                        <span class="badge text-bg-success">
+                                            Refinery (1000)
+                                        </span>
+                                    @else
+                                        {{ $employee->source_location_id ?? '—' }}
+                                    @endif
 
                                 </td>
 

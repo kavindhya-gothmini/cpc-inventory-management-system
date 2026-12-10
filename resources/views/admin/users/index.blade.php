@@ -326,10 +326,15 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
         display: flex;
         align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 15px;
         padding: 15px 18px;
         border-bottom: 1px solid #e5e7eb;
         background: #fff;
+    }
+
+    .users-card-header form .form-select {
+        min-width: 190px;
     }
 
     .users-card-title {
@@ -864,6 +869,14 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
             padding: 13px 14px;
         }
 
+        .users-card-header form {
+            width: 100%;
+        }
+
+        .users-card-header form .form-select {
+            width: 100%;
+        }
+
         .table-wrapper {
             display: none;
         }
@@ -1185,6 +1198,30 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
 
         </div>
 
+        <form
+            method="GET"
+            action="{{ route('admin.users.index') }}"
+            class="d-flex align-items-center gap-2"
+        >
+            <label class="visually-hidden" for="userLocationFilter">
+                Filter accounts by employee location
+            </label>
+            <select
+                id="userLocationFilter"
+                name="location"
+                class="form-select"
+                aria-label="Filter accounts by employee location"
+                onchange="this.form.submit()"
+            >
+                <option value="all" @selected($locationFilter === 'all')>
+                    All Accounts
+                </option>
+                <option value="refinery" @selected($locationFilter === 'refinery')>
+                    Refinery Employees
+                </option>
+            </select>
+        </form>
+
     </div>
 
 
@@ -1209,6 +1246,7 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
                         <th>Role</th>
                         <th>Account Status</th>
                         <th>Branch</th>
+                        <th>HAPIS Location</th>
                         <th>Department</th>
                         <th>Actions</th>
 
@@ -1387,6 +1425,17 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
 
                                 @endif
 
+                            </td>
+
+                            {{-- HAPIS LOCATION --}}
+                            <td>
+                                @if($user->employee?->source_location_id === \App\Models\Employee::REFINERY_SOURCE_LOCATION_ID)
+                                    <span class="badge text-bg-success">
+                                        Refinery (1000)
+                                    </span>
+                                @else
+                                    {{ $user->employee?->source_location_id ?? '—' }}
+                                @endif
                             </td>
 
 
@@ -1707,7 +1756,6 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
 
                         </div>
 
-
                         <div class="mobile-detail">
 
                             <span class="mobile-detail-label">
@@ -1760,6 +1808,19 @@ $lockedUsers = $users->getCollection()->where('is_locked', true)->count();
                                 {{ $user->employee?->branch?->name ?? '—' }}
                             </span>
 
+                        </div>
+
+                        <div class="mobile-detail">
+                            <span class="mobile-detail-label">
+                                HAPIS Location
+                            </span>
+                            <span class="mobile-detail-value">
+                                @if($user->employee?->source_location_id === \App\Models\Employee::REFINERY_SOURCE_LOCATION_ID)
+                                    Refinery (1000)
+                                @else
+                                    {{ $user->employee?->source_location_id ?? '—' }}
+                                @endif
+                            </span>
                         </div>
 
 

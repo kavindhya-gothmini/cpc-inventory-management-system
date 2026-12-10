@@ -6,7 +6,7 @@
         <div>
             <h2 class="fw-bold mb-1">Create Employee Login</h2>
             <p class="text-muted mb-0">
-                Verify the CPC HAPIS master record and the local employee record before creating an account.
+                Verify the CPC master employee cache and the local employee record before creating an account.
             </p>
         </div>
 
@@ -58,32 +58,32 @@
 
                     <div class="col-md-auto">
                         <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-search"></i> Search Both Databases
+                            <i class="bi bi-search"></i> Search CPC Master Employees
                         </button>
                     </div>
                 </div>
                 <div class="form-text mt-2">
-                    Searches CPC HAPIS in read-only mode and checks the local MySQL employee record.
+                    Searches the local cpc_master_employees cache only. It does not connect to live HAPIS.
                 </div>
             </form>
         </div>
     </div>
 
-    @if ($hapisLookupAttempted)
+    @if ($masterLookupAttempted)
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body p-4">
-                <h5 class="fw-semibold mb-3">2. CPC HAPIS Master Record</h5>
+                <h5 class="fw-semibold mb-3">2. CPC Master Employee Record</h5>
 
-                @if ($hapisLookupError)
+                @if ($masterLookupError)
                     <div class="alert alert-danger mb-0">
-                        <strong>HAPIS lookup failed.</strong>
-                        The CPC source database could not be checked. Try again later.
-                        No conclusion can be made about whether this employee exists in HAPIS.
+                        <strong>CPC master cache lookup failed.</strong>
+                        The local employee master cache could not be checked. Try again later.
+                        No conclusion can be made about whether this employee exists in the cache.
                     </div>
                 @elseif ($sourceEmployee)
                     <div class="alert alert-success">
                         <i class="bi bi-check-circle"></i>
-                        An available employee record was found in CPC HAPIS.
+                        An available employee record was found in the CPC master cache.
                     </div>
 
                     <div class="row g-3">
@@ -115,7 +115,7 @@
                         </div>
 
                         <div class="col-md-6">
-                            <div class="text-muted small">HAPIS Source Location</div>
+                            <div class="text-muted small">CPC Source Location</div>
                             <div>
                                 {{ $sourceEmployee->source_location_name ?: 'Not recorded' }}
                                 @if ($sourceEmployee->source_location_id)
@@ -128,9 +128,9 @@
                     </div>
                 @else
                     <div class="alert alert-warning mb-0">
-                        No currently available employee record was found in CPC HAPIS for EPF
+                        No currently available employee record was found in the CPC master cache for EPF
                         <strong>{{ request('epf_no') }}</strong>.
-                        Login creation is unavailable until the source record is verified.
+                        Login creation is unavailable until an available record is present in the cache.
                     </div>
                 @endif
             </div>
@@ -138,11 +138,11 @@
 
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body p-4">
-                <h5 class="fw-semibold mb-3">3. Local MySQL Employee Record</h5>
+                <h5 class="fw-semibold mb-3">3. Local Employee Record</h5>
 
                 @if ($employee)
                     <div class="alert alert-info">
-                        A local employee record exists. Verify the local assignment against the HAPIS source details above.
+                        A local employee record exists. Verify the local assignment against the CPC master details above.
                     </div>
 
                     <div class="row g-3">
@@ -194,19 +194,19 @@
                     <div class="alert alert-warning mb-0">
                         No local MySQL employee record exists for EPF
                         <strong>{{ request('epf_no') }}</strong>.
-                        HAPIS data is not automatically copied into MySQL. An authorized administrator must first register the employee locally and verify the correct branch and department.
+                        CPC master data is not automatically copied into operational employee records. An authorized administrator must first register the employee locally and verify the correct branch and department.
                     </div>
                 @endif
             </div>
         </div>
 
-        @if ($hapisLookupError)
+        @if ($masterLookupError)
             <div class="alert alert-warning">
-                Login creation is blocked because the HAPIS record could not be verified.
+                Login creation is blocked because the CPC master cache could not be checked.
             </div>
         @elseif (!$sourceEmployee)
             <div class="alert alert-warning">
-                Login creation is blocked because no available HAPIS employee was found.
+                Login creation is blocked because no available CPC master employee was found.
             </div>
         @elseif (!$employee)
             <div class="alert alert-warning">
@@ -232,12 +232,23 @@
                 The local employee has no valid active branch. Verify the branch assignment before creating a login.
             </div>
         @elseif (
-            !$employee->department_id
-            || !$employee->department
-            || (int) $employee->department->branch_id !== (int) $employee->branch_id
+            $employee->department_id
+            && (
+                !$employee->department
+                || (int) $employee->department->branch_id !== (int) $employee->branch_id
+            )
         )
-            <div class="alert alert-warning">
-                The local employee does not have a valid department belonging to the assigned branch. Correct the local record before creating a login.
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>
+                    The assigned local department does not belong to this employee's branch. Correct the department assignment before creating a login.
+                </span>
+                <a
+                    href="{{ route('admin.employees.edit', $employee) }}"
+                    class="btn btn-outline-dark btn-sm"
+                >
+                    <i class="bi bi-pencil-square"></i>
+                    Edit Employee Record
+                </a>
             </div>
         @else
             <div class="card border-0 shadow-sm">
@@ -277,15 +288,29 @@
                             <label for="password" class="form-label fw-semibold">
                                 Initial Password
                             </label>
-                            <input
-                                type="password"
-                                id="password"
-                                name="password"
-                                class="form-control"
-                                minlength="12"
-                                autocomplete="new-password"
-                                required
-                            >
+                            <div class="input-group">
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    class="form-control"
+                                    minlength="12"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-password-toggle="password"
+                                    data-show-label="Show password"
+                                    data-hide-label="Hide password"
+                                    aria-label="Show password"
+                                    title="Show password"
+                                    aria-pressed="false"
+                                >
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
                             <div class="form-text">
                                 At least 12 characters, including uppercase and lowercase letters, a number, and a symbol.
                             </div>
@@ -296,20 +321,34 @@
                                    class="form-label fw-semibold">
                                 Confirm Initial Password
                             </label>
-                            <input
-                                type="password"
-                                id="password_confirmation"
-                                name="password_confirmation"
-                                class="form-control"
-                                minlength="12"
-                                autocomplete="new-password"
-                                required
-                            >
+                            <div class="input-group">
+                                <input
+                                    type="password"
+                                    id="password_confirmation"
+                                    name="password_confirmation"
+                                    class="form-control"
+                                    minlength="12"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary"
+                                    data-password-toggle="password_confirmation"
+                                    data-show-label="Show confirmation password"
+                                    data-hide-label="Hide confirmation password"
+                                    aria-label="Show confirmation password"
+                                    title="Show confirmation password"
+                                    aria-pressed="false"
+                                >
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="alert alert-warning border">
                             <i class="bi bi-shield-check"></i>
-                            HAPIS provides the source employee information. The local MySQL branch and department determine the account's local scope.
+                            The CPC master cache provides source employee information. A valid local branch is required; a department may be assigned later.
                             Do not proceed unless you have verified that the local assignment is correct.
                         </div>
 
@@ -324,7 +363,7 @@
                                 {{ old('branch_verified') ? 'checked' : '' }}
                             >
                             <label class="form-check-label" for="branch_verified">
-                                I have verified the employee's identity and confirmed that the local branch and department are correct for the HAPIS source location.
+                                I have verified the employee's identity and confirmed that the local branch and any assigned department are correct for the CPC source location.
                             </label>
                         </div>
 
@@ -343,4 +382,31 @@
         @endif
     @endif
 </div>
+
+<script>
+    document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+        const passwordInput = document.getElementById(
+            button.dataset.passwordToggle
+        );
+        const icon = button.querySelector('i');
+
+        if (!passwordInput || !icon) {
+            return;
+        }
+
+        button.addEventListener('click', () => {
+            const showPassword = passwordInput.type === 'password';
+            const label = showPassword
+                ? button.dataset.hideLabel
+                : button.dataset.showLabel;
+
+            passwordInput.type = showPassword ? 'text' : 'password';
+            button.setAttribute('aria-label', label);
+            button.setAttribute('title', label);
+            button.setAttribute('aria-pressed', String(showPassword));
+            icon.classList.toggle('bi-eye', !showPassword);
+            icon.classList.toggle('bi-eye-slash', showPassword);
+        });
+    });
+</script>
 @endsection

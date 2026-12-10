@@ -4,13 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\FaultReport;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class EmployeeDashboardController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();
+
+        if ($user->isRefineryEmployee()) {
+            return redirect()->route('refinery.dashboard');
+        }
 
         // Only retrieve reports belonging to the authenticated user.
         $reportsQuery = FaultReport::query()

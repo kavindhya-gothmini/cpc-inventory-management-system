@@ -20,19 +20,50 @@ class UserController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $users = User::with([
+        $validated = $request->validate([
+            'location' => ['nullable', Rule::in(['all', 'refinery'])],
+        ]);
+
+        $query = User::with([
             'employee.branch',
             'employee.department',
             'employee.functionUnit',
-        ])
+        ]);
+
+        $locationFilter = $validated['location'] ?? 'all';
+
+        if ($locationFilter === 'refinery') {
+            $query->where(function ($userQuery) {
+                $userQuery->whereHas('employee', function ($employeeQuery) {
+                    $employeeQuery->where(
+                        'source_location_id',
+                        Employee::REFINERY_SOURCE_LOCATION_ID
+                    );
+                })->orWhere(function ($legacyQuery) {
+                    $legacyQuery->whereNull('employee_id')
+                        ->whereIn(
+                            'epf_number',
+                            Employee::query()
+                                ->select('epf_no')
+                                ->where(
+                                    'source_location_id',
+                                    Employee::REFINERY_SOURCE_LOCATION_ID
+                                )
+                        );
+                });
+            });
+        }
+
+        $users = $query
             ->latest()
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return view(
             'admin.users.index',
-            compact('users')
+            compact('users', 'locationFilter')
         );
     }
 

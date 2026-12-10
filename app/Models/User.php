@@ -70,6 +70,21 @@ class User extends Authenticatable
         );
     }
 
+    public function isRefineryEmployee(): bool
+    {
+        if (strtolower(trim((string) $this->role)) !== 'employee') {
+            return false;
+        }
+
+        $employee = $this->employee;
+
+        if (! $employee && $this->epf_number) {
+            $employee = Employee::where('epf_no', $this->epf_number)->first();
+        }
+
+        return $employee?->isRefinery() === true;
+    }
+
     /**
      * The branch assigned directly to this user account.
      *

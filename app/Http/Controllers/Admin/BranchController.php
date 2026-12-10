@@ -15,6 +15,8 @@ class BranchController extends Controller
      */
     public function index()
     {
+        $this->ensureBranchDirectoryAvailable();
+
         $branches = Branch::latest()->paginate(10);
 
         return view('admin.branches.index', compact('branches'));
@@ -73,6 +75,8 @@ class BranchController extends Controller
      */
     public function show(Branch $branch)
     {
+        $this->ensureBranchDirectoryAvailable();
+
         $branch->load([
             'departments',
             'employees',
@@ -158,5 +162,14 @@ class BranchController extends Controller
         if (!$user || $user->role !== 'super_admin') {
             abort(403, 'Only Super Admin can manage branches.');
         }
+    }
+
+    private function ensureBranchDirectoryAvailable(): void
+    {
+        abort_if(
+            auth()->user()?->isRefineryEmployee(),
+            403,
+            'Branch directory access is disabled for refinery employee accounts.'
+        );
     }
 }

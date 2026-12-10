@@ -19,10 +19,10 @@ class LoginController extends Controller
     {
         if (auth()->check()) {
             $user = auth()->user();
+            $employeeDashboard = $this->employeeDashboardRoute($user);
 
-            // Employees go directly to the User Dashboard.
-            if ($user->role === 'employee') {
-                return redirect()->route('employee.dashboard');
+            if ($employeeDashboard !== null) {
+                return redirect()->route($employeeDashboard);
             }
 
             return redirect()->route('main.dashboard');
@@ -75,15 +75,29 @@ class LoginController extends Controller
             ]);
         }
 
-        // Employees go directly to the User Dashboard.
-        if ($user->role === 'employee') {
-            return redirect()->route('employee.dashboard');
+        $employeeDashboard = $this->employeeDashboardRoute($user);
+
+        if ($employeeDashboard !== null) {
+            return redirect()->route($employeeDashboard);
         }
 
         // Preserve the existing redirect for other account roles.
         return redirect()->intended(
             route('main.dashboard')
         );
+    }
+
+    private function employeeDashboardRoute(User $user): ?string
+    {
+        if ($user->isRefineryEmployee()) {
+            return 'refinery.dashboard';
+        }
+
+        if (strtolower(trim((string) $user->role)) === 'employee') {
+            return 'employee.dashboard';
+        }
+
+        return null;
     }
 
     /**

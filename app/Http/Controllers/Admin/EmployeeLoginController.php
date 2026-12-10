@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\User;
-use App\Services\CpcHapisEmployeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -16,12 +15,10 @@ use Throwable;
 class EmployeeLoginController extends Controller
 {
     /**
-     * Search HAPIS and local MySQL independently.
+     * Search the locally synchronized CPC employee master and local employees.
      */
-    public function create(
-        Request $request,
-        CpcHapisEmployeeService $hapis
-    ) {
+    public function create(Request $request)
+    {
         $request->validate([
             'epf_no' => ['nullable', 'regex:/^[0-9]{5}$/'],
         ], [
@@ -31,21 +28,19 @@ class EmployeeLoginController extends Controller
         $employee = null;
         $existingUser = null;
         $sourceEmployee = null;
-        $hapisLookupAttempted = $request->filled('epf_no');
-        $hapisLookupError = false;
+        $masterLookupAttempted = $request->filled('epf_no');
+        $masterLookupError = false;
 
-        if ($hapisLookupAttempted) {
+        if ($masterLookupAttempted) {
             $epf = trim((string) $request->input('epf_no'));
 
-            // Read-only search against CPC HAPIS.
             try {
-                $sourceEmployee = $hapis->findByEpf($epf);
+                $sourceEmployee = $this->findCachedEmployeeByEpf($epf);
             } catch (Throwable $exception) {
                 report($exception);
-                $hapisLookupError = true;
+                $masterLookupError = true;
             }
 
-            // Separate search against local MySQL.
             $employee = Employee::with([
                 'branch',
                 'department',
@@ -63,19 +58,17 @@ class EmployeeLoginController extends Controller
             'employee' => $employee,
             'existingUser' => $existingUser,
             'sourceEmployee' => $sourceEmployee,
-            'hapisLookupAttempted' => $hapisLookupAttempted,
-            'hapisLookupError' => $hapisLookupError,
+            'masterLookupAttempted' => $masterLookupAttempted,
+            'masterLookupError' => $masterLookupError,
         ]);
     }
 
     /**
-     * Create an Employee login only after HAPIS and local
+     * Create an employee login only after the cached master and local
      * employee records have been verified.
      */
-    public function store(
-        Request $request,
-        CpcHapisEmployeeService $hapis
-    ) {
+    public function store(Request $request)
+    {
         $validated = $request->validate([
             'epf_no' => [
                 'required',
@@ -107,27 +100,27 @@ class EmployeeLoginController extends Controller
                 'The password confirmation does not match.',
         ]);
 
-        // Recheck HAPIS at submission time. If HAPIS is unavailable,
-        // do not create an account based on an old search result.
         try {
-            $sourceEmployee = $hapis->findByEpf($validated['epf_no']);
+            $sourceEmployee = $this->findCachedEmployeeByEpf(
+                $validated['epf_no']
+            );
         } catch (Throwable $exception) {
             report($exception);
 
             throw ValidationException::withMessages([
                 'epf_no' =>
-                    'CPC HAPIS could not be checked. No login was created. Please try again later.',
+                    'The CPC master employee cache could not be checked. No login was created. Please try again later.',
             ]);
         }
 
         if (! $sourceEmployee) {
             throw ValidationException::withMessages([
                 'epf_no' =>
-                    'This EPF was not found as a currently available employee in CPC HAPIS. No login was created.',
+                    'This EPF was not found as a currently available employee in the CPC master cache. No login was created.',
             ]);
         }
 
-        $user = DB::transaction(function () use ($validated) {
+        $user = DB::transaction(function () use ($validated, $sourceEmployee) {
             $employee = Employee::with([
                 'branch',
                 'department',
@@ -162,14 +155,16 @@ class EmployeeLoginController extends Controller
             }
 
             if (
-                ! $employee->department_id
-                || ! $employee->department
-                || (int) $employee->department->branch_id
-                    !== (int) $employee->branch_id
+                $employee->department_id
+                && (
+                    ! $employee->department
+                    || (int) $employee->department->branch_id
+                        !== (int) $employee->branch_id
+                )
             ) {
                 throw ValidationException::withMessages([
                     'epf_no' =>
-                        'The local employee must have a valid department belonging to the assigned branch.',
+                        'The local employee department must belong to the assigned branch.',
                 ]);
             }
 
@@ -179,6 +174,12 @@ class EmployeeLoginController extends Controller
                         'This employee already has a login. Search the EPF again to review the existing account.',
                 ]);
             }
+
+            $employee->source_location_id =
+                is_numeric($sourceEmployee->source_location_id)
+                    ? (int) $sourceEmployee->source_location_id
+                    : null;
+            $employee->save();
 
             return User::create([
                 'employee_id' => $employee->id,
@@ -319,5 +320,53 @@ class EmployeeLoginController extends Controller
         }
 
         return User::where('epf_number', $employee->epf_no)->first();
+    }
+
+    /**
+     * Find an available employee in the locally synchronized CPC master cache.
+     */
+    private function findCachedEmployeeByEpf(string $epf): ?object
+    {
+        return DB::table('cpc_master_employees as e')
+            ->leftJoin(
+                'cpc_master_designations as d',
+                'd.source_designation_id',
+                '=',
+                'e.source_designation_id'
+            )
+            ->leftJoin(
+                'cpc_master_sub_functions as sf',
+                'sf.source_sub_function_id',
+                '=',
+                'e.source_sub_function_id'
+            )
+            ->leftJoin(
+                'cpc_master_functions as f',
+                'f.source_function_id',
+                '=',
+                'e.source_function_id'
+            )
+            ->leftJoin(
+                'cpc_master_locations as l',
+                'l.source_location_id',
+                '=',
+                'e.source_location_id'
+            )
+            ->whereIn('e.source_epf_no', [$epf, 'EPF' . $epf])
+            ->where('e.is_available', true)
+            ->select([
+                'e.source_epf_no as epf_no',
+                DB::raw(
+                    "COALESCE(NULLIF(TRIM(e.full_name), ''), "
+                    . "NULLIF(TRIM(e.name_with_initials), '')) "
+                    . 'as employee_name'
+                ),
+                'd.designation_name as designation',
+                'sf.sub_function_name as sub_function',
+                'f.function_name',
+                'e.source_location_id',
+                'l.location_name as source_location_name',
+            ])
+            ->first();
     }
 }

@@ -262,6 +262,16 @@
         padding-right: 38px;
     }
 
+    .employee-options {
+        max-height: 280px;
+        overflow-y: auto;
+        z-index: 1060;
+    }
+
+    .employee-options .dropdown-item {
+        white-space: normal;
+    }
+
     .employee-summary {
         display: none;
         margin-top: 9px;
@@ -915,13 +925,66 @@
                                     <span class="required-mark">*</span>
                                 </label>
 
-                                <div class="employee-select-wrapper">
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <label
+                                            for="employeeLocationFilter"
+                                            class="form-label"
+                                        >
+                                            Filter by Location
+                                        </label>
+                                        <select
+                                            id="employeeLocationFilter"
+                                            class="form-select"
+                                        >
+                                            <option value="all">All locations</option>
+                                            <option value="head_office">Head Office</option>
+                                            <option value="refinery">Refinery</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-8">
+                                        <label
+                                            for="employeeSearch"
+                                            class="form-label"
+                                        >
+                                            Search and Select an Employee
+                                        </label>
+                                        <div
+                                            id="employeePicker"
+                                            class="position-relative"
+                                        >
+                                            <input
+                                                type="search"
+                                                id="employeeSearch"
+                                                class="form-control @error('employee_id') is-invalid @enderror"
+                                                placeholder="Type an EPF number or employee name"
+                                                autocomplete="off"
+                                                role="combobox"
+                                                aria-autocomplete="list"
+                                                aria-haspopup="listbox"
+                                                aria-controls="employeeOptions"
+                                                aria-expanded="false"
+                                            >
+                                            <div
+                                                id="employeeOptions"
+                                                class="dropdown-menu w-100 employee-options"
+                                                role="listbox"
+                                                hidden
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="employee-select-wrapper" hidden>
 
                                     <select
                                         name="employee_id"
                                         id="employee_id"
                                         class="form-select @error('employee_id') is-invalid @enderror"
-                                        required
+                                        aria-hidden="true"
+                                        tabindex="-1"
+                                        hidden
                                     >
 
                                         <option value="">
@@ -936,6 +999,7 @@
                                                 data-name="{{ $employee->name }}"
                                                 data-designation="{{ $employee->designation }}"
                                                 data-branch="{{ optional($employee->branch)->name }}"
+                                                data-source-location="{{ $employee->source_location_id }}"
                                                 data-department="{{ optional($employee->department)->name }}"
                                                 data-function-unit="{{ optional($employee->functionUnit)->name }}"
                                                 {{ old('employee_id') == $employee->id ? 'selected' : '' }}
@@ -1776,6 +1840,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const employeeSelect =
         document.getElementById('employee_id');
 
+    const employeeLocationFilter =
+        document.getElementById('employeeLocationFilter');
+
+    const employeeSearch =
+        document.getElementById('employeeSearch');
+
+    const employeePicker =
+        document.getElementById('employeePicker');
+
+    const employeeOptions =
+        document.getElementById('employeeOptions');
+
     const employeeSummary =
         document.getElementById('employeeSummary');
 
@@ -1973,6 +2049,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
             }
 
+            if (employeeSearch) {
+                employeeSearch.classList.add('is-invalid');
+                employeeSearch.setAttribute('aria-invalid', 'true');
+            }
+
             return false;
 
         }
@@ -1984,6 +2065,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 'is-invalid'
             );
 
+        }
+
+        if (employeeSearch) {
+            employeeSearch.classList.remove('is-invalid');
+            employeeSearch.setAttribute('aria-invalid', 'false');
         }
 
 
@@ -2050,6 +2136,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 'is-invalid'
             );
 
+            if (employeeSearch) {
+                employeeSearch.classList.remove('is-invalid');
+                employeeSearch.setAttribute('aria-invalid', 'false');
+            }
+
             return false;
 
         }
@@ -2085,6 +2176,189 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
 
+    function employeeLabel(option) {
+
+        return [
+            option.dataset.epf || '',
+            option.dataset.name || option.textContent.trim()
+        ].filter(Boolean).join(' - ');
+
+    }
+
+
+    function hideEmployeeOptions() {
+
+        if (!employeeOptions || !employeeSearch) {
+            return;
+        }
+
+        employeeOptions.hidden = true;
+        employeeOptions.classList.remove('show');
+        employeeSearch.setAttribute('aria-expanded', 'false');
+
+    }
+
+
+    function showEmployeeOptions() {
+
+        if (!employeeOptions || !employeeSearch) {
+            return;
+        }
+
+        employeeOptions.hidden = false;
+        employeeOptions.classList.add('show');
+        employeeSearch.setAttribute('aria-expanded', 'true');
+
+    }
+
+
+    function chooseEmployee(option) {
+
+        if (!employeeSelect || !employeeSearch) {
+            return;
+        }
+
+        employeeSelect.value = option.value;
+        employeeSearch.value = employeeLabel(option);
+        employeeSearch.classList.remove('is-invalid');
+        employeeSearch.setAttribute('aria-invalid', 'false');
+        employeeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        hideEmployeeOptions();
+
+    }
+
+
+    function filterEmployees(openResults) {
+
+        if (!employeeSelect) {
+            return;
+        }
+
+        const selectedLocation =
+            employeeLocationFilter
+                ? employeeLocationFilter.value
+                : 'all';
+
+        let searchTerm =
+            employeeSearch
+                ? employeeSearch.value.trim().toLowerCase()
+                : '';
+
+        const matchingEmployees =
+            Array.from(employeeSelect.options).filter(function (option) {
+
+                if (!option.value) {
+                    return false;
+                }
+
+                const branch =
+                    (option.dataset.branch || '').toLowerCase();
+
+                const isHeadOffice =
+                    branch.includes('head office');
+
+                const isRefinery =
+                    option.dataset.sourceLocation === '1000' ||
+                    branch.includes('refinery');
+
+                const matchesLocation =
+                    selectedLocation === 'all' ||
+                    (selectedLocation === 'head_office' && isHeadOffice) ||
+                    (selectedLocation === 'refinery' && isRefinery);
+
+                const searchableText = [
+                    option.dataset.epf,
+                    option.dataset.name,
+                    option.dataset.designation,
+                    option.dataset.branch,
+                    option.dataset.department,
+                    option.dataset.functionUnit
+                ].join(' ').toLowerCase();
+
+                const matchesSearch =
+                    !searchTerm || searchableText.includes(searchTerm);
+
+                return matchesLocation && matchesSearch;
+
+            });
+
+        if (
+            employeeSelect.value &&
+            !matchingEmployees.some(function (option) {
+                return option.value === employeeSelect.value;
+            })
+        ) {
+            employeeSelect.value = '';
+
+            if (employeeSearch) {
+                employeeSearch.value = '';
+            }
+
+            searchTerm = '';
+            updateEmployeeSummary();
+        }
+
+        if (employeeOptions) {
+            employeeOptions.replaceChildren();
+
+            matchingEmployees.forEach(function (option) {
+
+                const result = document.createElement('button');
+                result.type = 'button';
+                result.className = 'dropdown-item';
+                result.setAttribute('role', 'option');
+                result.textContent = employeeLabel(option);
+
+                result.addEventListener('click', function () {
+                    chooseEmployee(option);
+                });
+
+                result.addEventListener('keydown', function (event) {
+
+                    if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        const nextResult = result.nextElementSibling;
+                        if (nextResult) {
+                            nextResult.focus();
+                        }
+                    } else if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        const previousResult = result.previousElementSibling;
+                        if (previousResult) {
+                            previousResult.focus();
+                        } else if (employeeSearch) {
+                            employeeSearch.focus();
+                        }
+                    } else if (event.key === 'Escape') {
+                        hideEmployeeOptions();
+                        if (employeeSearch) {
+                            employeeSearch.focus();
+                        }
+                    }
+
+                });
+
+                employeeOptions.appendChild(result);
+
+            });
+
+            if (matchingEmployees.length === 0) {
+                const emptyResult = document.createElement('span');
+                emptyResult.className = 'dropdown-item-text text-muted';
+                emptyResult.setAttribute('role', 'status');
+                emptyResult.textContent =
+                    'No employees match the selected location and search.';
+                employeeOptions.appendChild(emptyResult);
+            }
+
+            if (openResults) {
+                showEmployeeOptions();
+            }
+        }
+
+    }
+
+
     if (employeeSelect) {
 
         employeeSelect.addEventListener(
@@ -2092,6 +2366,86 @@ document.addEventListener('DOMContentLoaded', function () {
             updateEmployeeSummary
         );
 
+        if (employeeLocationFilter) {
+            employeeLocationFilter.addEventListener(
+                'change',
+                function () {
+                    filterEmployees(true);
+                }
+            );
+        }
+
+        if (employeeSearch) {
+
+            employeeSearch.addEventListener(
+                'focus',
+                function () {
+                    filterEmployees(true);
+                }
+            );
+
+            employeeSearch.addEventListener(
+                'input',
+                function () {
+                    if (employeeSelect.value) {
+                        employeeSelect.value = '';
+                        updateEmployeeSummary();
+                    }
+
+                    filterEmployees(true);
+                }
+            );
+
+            employeeSearch.addEventListener(
+                'keydown',
+                function (event) {
+
+                    if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        filterEmployees(true);
+                        const firstResult = employeeOptions
+                            ? employeeOptions.querySelector('[role="option"]')
+                            : null;
+
+                        if (firstResult) {
+                            firstResult.focus();
+                        }
+                    } else if (
+                        event.key === 'Enter' &&
+                        employeeOptions &&
+                        !employeeOptions.hidden
+                    ) {
+                        const firstResult = employeeOptions
+                            .querySelector('[role="option"]');
+
+                        if (firstResult) {
+                            event.preventDefault();
+                            firstResult.click();
+                        }
+                    } else if (event.key === 'Escape') {
+                        hideEmployeeOptions();
+                    }
+
+                }
+            );
+        }
+
+        if (employeePicker) {
+            document.addEventListener('click', function (event) {
+                if (!employeePicker.contains(event.target)) {
+                    hideEmployeeOptions();
+                }
+            });
+        }
+
+        const selectedEmployee =
+            employeeSelect.selectedOptions[0];
+
+        if (selectedEmployee && selectedEmployee.value && employeeSearch) {
+            employeeSearch.value = employeeLabel(selectedEmployee);
+        }
+
+        filterEmployees(false);
         updateEmployeeSummary();
 
     }
@@ -2460,6 +2814,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     employeeSelect.classList.add(
                         'is-invalid'
                     );
+
+                    employeeSearch.classList.add('is-invalid');
+                    employeeSearch.setAttribute('aria-invalid', 'true');
 
                     formIsValid = false;
 
